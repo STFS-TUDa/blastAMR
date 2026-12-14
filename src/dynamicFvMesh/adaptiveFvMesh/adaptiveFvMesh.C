@@ -239,7 +239,22 @@ bool Foam::adaptiveFvMesh::writeObject
     const bool valid
 ) const
 {
-    return dynamicFvMesh::writeObject(streamOpt, valid);
+    bool ok = dynamicFvMesh::writeObject(streamOpt, valid);
+
+    // Local patch: also write the refinement data (cellLevel, pointLevel,
+    // refinementHistory, ...) with each time, so runs can restart and
+    // redistributePar can reconstruct the levels.
+    if (amrCore_.lbInitialized())
+    {
+        ok = amrCore_.refiner().writeObject
+        (
+            streamOpt.format(),
+            streamOpt.version(),
+            streamOpt.compression(),
+            valid
+        ) && ok;
+    }
+    return ok;
 }
 
 
