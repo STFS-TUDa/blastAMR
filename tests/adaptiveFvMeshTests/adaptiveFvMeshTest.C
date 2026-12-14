@@ -349,3 +349,94 @@ TEST_CASE("Check that topoChanging is reset in steps without a mesh change",
   // Reset time for good mesure
   runTime.setTime(0.0, 0);
 }
+
+TEST_CASE("Check that the refiner's data is written with the mesh",
+          "[hex2D][hex3D][poly2D][poly3D][serial][parallel][!throws]") {
+  FatalError.throwExceptions();
+  Time &runTime = *timePtr;
+
+  // Refinement box
+  const std::vector<scalar> boxBounds = {0.02, 0.04, 0.025, 0.035};
+
+  // Tested variables' matrix
+  word refiner = GENERATE("polyRefiner", "hexRefiner");
+  if (refiner == "hexRefiner" &&
+      runTime.caseName().find("poly") != string::npos) {
+    REQUIRE(true);
+    return;
+  }
+  word balance = Pstream::parRun() ? GENERATE("no", "yes") : GENERATE("no");
+
+  IStringStream is("dynamicFvMesh   adaptiveFvMesh;"
+                   "errorEstimator  fieldValue;"
+                   "fieldName       test;"
+                   "balance         " +
+                   balance +
+                   ";"
+                   "refiner         " +
+                   refiner +
+                   ";"
+                   "refineInterval  1;"
+                   "unrefineInterval  1;"
+                   "balanceInterval  1;"
+                   "lowerRefineLevel 0.01;"
+                   "unrefineLevel 0.01;"
+                   "nBufferLayers   1;"
+                   "maxRefinement   1;"
+                   "dumpLevel       true;"
+                   "protectedPatches ();"
+                   "nPatchesBuffers 1;");
+
+  // Reset time
+  runTime.setTime(0.0, 0);
+
+  // Create mesh object
+  IOdictionary dynamicMeshDict(IOobject("dynamicMeshDict", runTime.constant(),
+                                        runTime, IOobject::NO_READ,
+                                        IOobject::NO_WRITE),
+                               is);
+  dynamicMeshDict.regIOobject::write();
+  adaptiveFvMesh mesh(IOobject("", runTime.constant(), runTime,
+                               IOobject::MUST_READ, IOobject::NO_WRITE));
+
+  CAPTURE(Pstream::myProcNo(), Pstream::nProcs(), runTime.caseName(),
+          mesh.nCells(), balance, refiner);
+
+  // Create AMR criterion field, 1 inside the refined box
+  volScalarField test(IOobject("test", runTime.timeName(), mesh,
+                               IOobject::NO_READ, IOobject::NO_WRITE, true),
+                      mesh, dimensionedScalar("zero", dimless, 0.0));
+  forAll(mesh.C(), ci) {
+    const auto &center = mesh.C()[ci];
+    if (center.x() >= boxBounds[0] && center.x() <= boxBounds[1] &&
+        center.y() >= boxBounds[2] && center.y() <= boxBounds[3]) {
+      test[ci] = 1;
+    }
+  }
+
+  // One refinement step
+  runTime++;
+  bool changed = false;
+  tryAndCatchAbortingCode([&]() { changed = mesh.update(); });
+  REQUIRE(changed);
+
+  // Writing the mesh (as Time::writeNow does) must also write the refiner's
+  // own data: the dumpLevel field, and for hexRefiner the refinement history
+  // and level-0 edge length that a restart needs to unrefine cells refined
+  // before it. cellLevel and pointLevel are written either way, as registered
+  // objects of the mesh.
+  REQUIRE(mesh.write());
+  const fileName timeDir = runTime.timePath();
+  const fileName meshDir =
+      runTime.path() / mesh.facesInstance() / polyMesh::meshSubDir;
+  CAPTURE(timeDir, meshDir);
+  REQUIRE(isFile(timeDir / "cellLevel"));
+  if (refiner == "hexRefiner") {
+    REQUIRE(isFile(meshDir / "level0Edge"));
+    REQUIRE(isFile(meshDir / "refinementHistory"));
+  }
+
+  // Remove the written time directory and reset time for good mesure
+  rmDir(timeDir);
+  runTime.setTime(0.0, 0);
+}
