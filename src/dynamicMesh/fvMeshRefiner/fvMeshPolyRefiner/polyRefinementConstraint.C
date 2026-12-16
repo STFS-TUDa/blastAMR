@@ -72,6 +72,40 @@ Foam::polyRefinementConstraint::polyRefinementConstraint()
 }
 
 
+// * * * * * * * * * * * * * Private Member Functions  * * * * * * * * * * * //
+
+const Foam::labelUList& Foam::polyRefinementConstraint::parentCells
+(
+    const polyMesh& mesh,
+    autoPtr<const fvMeshPolyRefiner>& storagePtr
+) const
+{
+    // The refiner of a running case registers its parentCells with the mesh
+    if (mesh.foundObject<labelIOList>("parentCells"))
+    {
+        if (decompositionConstraint::debug)
+        {
+            Info<< type() << " : found parentCells" << endl;
+        }
+        return mesh.lookupObject<labelIOList>("parentCells");
+    }
+
+    Info<< type() << " : reading fvMeshPolyRefiner from time "
+        << mesh.facesInstance() << endl;
+    storagePtr.reset
+    (
+        new fvMeshPolyRefiner
+        (
+            dynamic_cast<fvMesh&>
+            (
+                const_cast<polyMesh&>(mesh)
+            )
+        )
+    );
+    return storagePtr->refiner().parentCells();
+}
+
+
 // * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * * //
 
 void Foam::polyRefinementConstraint::add
@@ -84,46 +118,11 @@ void Foam::polyRefinementConstraint::add
 ) const
 {
     autoPtr<const fvMeshPolyRefiner> storagePtr;
-    const fvMeshPolyRefiner* refPtr = nullptr;
 
-    if (mesh.foundObject<fvMeshPolyRefiner>(fvMeshRefiner::typeName))
-    {
-        if (decompositionConstraint::debug)
-        {
-            Info<< type() << " : found fvMeshPolyRefiner" << endl;
-        }
-        refPtr = &mesh.lookupObject<fvMeshPolyRefiner>
-        (
-            fvMeshRefiner::typeName
-        );
-    }
-    else
-    {
-//         if (decompositionConstraint::debug)
-        {
-            Info<< type() << " : reading fvMeshPolyRefiner from time "
-                << mesh.facesInstance() << endl;
-        }
-	polyMesh& pMesh = const_cast<polyMesh&>(mesh);
-        storagePtr.reset
-        (
-            new fvMeshPolyRefiner
-            (
-	     	dynamic_cast<fvMesh&>(pMesh)
-            )
-        );
-    }
-
-    const fvMeshPolyRefiner& ref =
+    refinement::add
     (
-        storagePtr.valid()
-      ? storagePtr()
-      : *refPtr
-    );
-
-    // refinement itself implements decompositionConstraint
-    ref.refiner().add
-    (
+        mesh,
+        parentCells(mesh, storagePtr),
         blockedFace,
         specifiedProcessorFaces,
         specifiedProcessor,
@@ -143,48 +142,11 @@ void Foam::polyRefinementConstraint::apply
 ) const
 {
     autoPtr<const fvMeshPolyRefiner> storagePtr;
-    const fvMeshPolyRefiner* refPtr = nullptr;
 
-    if (mesh.foundObject<fvMeshPolyRefiner>(fvMeshRefiner::typeName))
-    {
-        if (decompositionConstraint::debug)
-        {
-            Info<< type() << " : found fvMeshPolyRefiner" << endl;
-        }
-        refPtr = &mesh.lookupObject<fvMeshPolyRefiner>
-        (
-            fvMeshRefiner::typeName
-        );
-    }
-    else
-    {
-        if (decompositionConstraint::debug)
-        {
-            Info<< type() << " : reading fvMeshPolyRefiner from time "
-                << mesh.facesInstance() << endl;
-        }
-        storagePtr.reset
-        (
-            new fvMeshPolyRefiner
-            (
-                dynamic_cast<fvMesh&>
-                (
-                    const_cast<polyMesh&>(mesh)
-                )
-            )
-        );
-    }
-
-    const fvMeshPolyRefiner& ref =
+    refinement::apply
     (
-        storagePtr.valid()
-      ? storagePtr()
-      : *refPtr
-    );
-
-    // refinement itself implements decompositionConstraint
-    ref.refiner().apply
-    (
+        mesh,
+        parentCells(mesh, storagePtr),
         blockedFace,
         specifiedProcessorFaces,
         specifiedProcessor,

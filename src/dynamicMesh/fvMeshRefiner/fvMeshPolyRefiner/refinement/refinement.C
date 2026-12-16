@@ -236,7 +236,7 @@ Foam::label Foam::refinement::faceConsistentRefinement
         {
             if (maxSet)
             {
-                nChanged += refineCell.set(nei);
+                nChanged += !refineCell.get(nei) && refineCell.set(nei);
             }
             else
             {
@@ -247,7 +247,7 @@ Foam::label Foam::refinement::faceConsistentRefinement
         {
             if (maxSet)
             {
-                nChanged += refineCell.set(own);
+                nChanged += !refineCell.get(own) && refineCell.set(own);
             }
             else
             {
@@ -293,7 +293,7 @@ Foam::label Foam::refinement::faceConsistentRefinement
         {
             if (maxSet)
             {
-                nChanged += refineCell.set(own);
+                nChanged += !refineCell.get(own) && refineCell.set(own);
             }
         }
 
@@ -315,76 +315,55 @@ Foam::label Foam::refinement::edgeConsistentRefinement
     // Count number of cells that will be added
     label nChanged = 0;
 
-    // Algorithm: loop over all edges and visit all unique cell pairs sharing
-    // this particular edge. Then, ensure 2:1 edge consistency by marking
-    // cell with lower level for refinement
+    // Algorithm: ensure 2:1 edge consistency between all cells sharing an
+    // edge by comparing each cell against the extreme level (current level,
+    // +1 if marked for refinement) of all cells of the edge. Edges on
+    // processor boundaries have cells on several processors, hence the sync.
+    // If maxSet, cells too coarse are marked for refinement; otherwise cells
+    // too fine are unmarked.
 
-    // Get edge cells
     const labelListList& meshEdgeCells = mesh_.edgeCells();
 
-    // Loop through all mesh edges
+    labelList edgeLevel(mesh_.nEdges(), maxSet ? labelMin : labelMax);
     forAll (meshEdgeCells, edgeI)
     {
-        // Get current edge cells
-        const labelList& curEdgeCells = meshEdgeCells[edgeI];
-
-        // Loop through all edge cells
-        forAll (curEdgeCells, i)
+        for (const label cellI : meshEdgeCells[edgeI])
         {
-            // Get first cell index
-            const label& cellI = curEdgeCells[i];
-
-            // Loop through remaining edge cells
-            for (label j = i + 1; j < curEdgeCells.size(); ++j)
-            {
-                // Get second cell index
-                const label& cellJ = curEdgeCells[j];
-
-                // Get levels of the two cells. If the cell is marked for
-                // refinement, the level is current level + 1, otherwise it is
-                // equal to the current level
-
-                // Note: refineCell flag for both cellI and cellJ might
-                // change, this is why we need to recalculate cellI level here
-                const label cellILevel =
-                    cellLevel_[cellI] + int(refineCell.get(cellI));
-                const label cellJLevel =
-                    cellLevel_[cellJ] + int(refineCell.get(cellJ));
-
-                if (cellILevel > (cellJLevel + 1))
-                {
-                    if (maxSet)
-                    {
-                        nChanged += refineCell.set(cellJ);
-                    }
-                    else
-                    {
-                        nChanged += refineCell.unset(cellI);
-                    }
-                }
-                else if (cellJLevel > (cellILevel + 1))
-                {
-                    if (maxSet)
-                    {
-                        nChanged += refineCell.set(cellI);
-                    }
-                    else
-                    {
-                        nChanged += refineCell.unset(cellJ);
-                    }
-                }
-            }
+            const label cellILevel =
+                cellLevel_[cellI] + int(refineCell.get(cellI));
+            edgeLevel[edgeI] =
+                maxSet
+              ? max(edgeLevel[edgeI], cellILevel)
+              : min(edgeLevel[edgeI], cellILevel);
         }
     }
 
-    // Note: in order to avoid very difficult and time-consuming parallelisation
-    // of edge cell connectivity and edge cell values, we enforce a more
-    // stringent face-based consistency across processor boundaries. Basically,
-    // if a face-based consistency of 1:1 (not 2:1 as for ordinary faces) is
-    // ensured, the edge-based consistency becomes a local operation (I'm not
-    // 100% sure to be honest since there are countless variants when dealing
-    // with arbitrary polyhedral cells).
-    // See faceConsistentRefinement for details. VV, 17/Apr/2018.
+    if (maxSet)
+    {
+        syncTools::syncEdgeList(mesh_, edgeLevel, maxEqOp<label>(), labelMin);
+    }
+    else
+    {
+        syncTools::syncEdgeList(mesh_, edgeLevel, minEqOp<label>(), labelMax);
+    }
+
+    forAll (meshEdgeCells, edgeI)
+    {
+        for (const label cellI : meshEdgeCells[edgeI])
+        {
+            const label cellILevel =
+                cellLevel_[cellI] + int(refineCell.get(cellI));
+
+            if (maxSet && cellILevel < edgeLevel[edgeI] - 1)
+            {
+                nChanged += !refineCell.get(cellI) && refineCell.set(cellI);
+            }
+            else if (!maxSet && cellILevel > edgeLevel[edgeI] + 1)
+            {
+                nChanged += refineCell.unset(cellI);
+            }
+        }
+    }
 
     // Return number of changed cells
     return nChanged;
@@ -427,7 +406,7 @@ Foam::label Foam::refinement::faceConsistentUnrefinement
 
             if (maxSet)
             {
-                nChanged += unrefineCell.set(nei);
+                nChanged += !unrefineCell.get(nei) && unrefineCell.set(nei);
             }
             else
             {
@@ -444,7 +423,7 @@ Foam::label Foam::refinement::faceConsistentUnrefinement
         {
             if (maxSet)
             {
-                nChanged += unrefineCell.set(own);
+                nChanged += !unrefineCell.get(own) && unrefineCell.set(own);
             }
             else
             {
@@ -502,7 +481,7 @@ Foam::label Foam::refinement::faceConsistentUnrefinement
                         << "problem" << abort(FatalError);
                 }
 
-                nChanged += unrefineCell.set(own);
+                nChanged += !unrefineCell.get(own) && unrefineCell.set(own);
             }
         }
     }
@@ -521,101 +500,80 @@ Foam::label Foam::refinement::edgeConsistentUnrefinement
     // Count number of cells that will be removed
     label nChanged = 0;
 
-    // Algorithm: loop over all edges and visit all unique cell pairs sharing
-    // this particular edge. Then, ensure 2:1 edge consistency by protecting the
-    // cell with lower level from unrefinement
+    // Algorithm: ensure 2:1 edge consistency between all cells sharing an
+    // edge by comparing each cell against the extreme level (current level,
+    // -1 if marked for unrefinement) of all cells of the edge. Edges on
+    // processor boundaries have cells on several processors, hence the sync.
+    // If maxSet, cells too fine are marked for unrefinement; otherwise cells
+    // too coarse are protected from unrefinement.
 
-    // Get edge cells
     const labelListList& meshEdgeCells = mesh_.edgeCells();
 
-    // Loop through all mesh edges
+    labelList edgeLevel(mesh_.nEdges(), maxSet ? labelMax : labelMin);
     forAll (meshEdgeCells, edgeI)
     {
-        // Get current edge cells
-        const labelList& curEdgeCells = meshEdgeCells[edgeI];
-
-        // Loop through all edge cells
-        forAll (curEdgeCells, i)
+        for (const label cellI : meshEdgeCells[edgeI])
         {
-            // Get first cell index
-            const label& cellI = curEdgeCells[i];
-
-            // Loop through remaining edge cells
-            for (label j = i + 1; j < curEdgeCells.size(); ++j)
-            {
-                // Get second cell index
-                const label& cellJ = curEdgeCells[j];
-
-                // Get levels of the two cells. If the cell is marked for
-                // unrefinement, the level is current level - 1, otherwise it is
-                // equal to the current level
-
-                // Note: unrefineCell flag for both cellI and cellJ might
-                // change, this is why we need to recalculate cellI level here
-                const label cellILevel =
-                    cellLevel_[cellI] - unrefineCell.get(cellI);
-                const label cellJLevel =
-                    cellLevel_[cellJ] - unrefineCell.get(cellJ);
-
-                if (cellILevel < (cellJLevel - 1))
-                {
-                    if (maxSet)
-                    {
-                        nChanged += unrefineCell.set(cellJ);
-                    }
-                    else
-                    {
-                        if (!unrefineCell.get(cellI))
-                        {
-                            FatalErrorInFunction
-                                << "problem" << abort(FatalError);
-                        }
-
-                        nChanged += unrefineCell.unset(cellI);
-                    }
-                }
-                else if (cellJLevel < (cellILevel - 1))
-                {
-                    if (maxSet)
-                    {
-                        nChanged += unrefineCell.set(cellI);
-                    }
-                    else
-                    {
-                        if (!unrefineCell.get(cellJ))
-                        {
-                            FatalErrorInFunction
-                                << "problem" << abort(FatalError);
-                        }
-                        nChanged += unrefineCell.unset(cellJ);
-                    }
-                }
-            }
+            const label cellILevel =
+                cellLevel_[cellI] - unrefineCell.get(cellI);
+            edgeLevel[edgeI] =
+                maxSet
+              ? min(edgeLevel[edgeI], cellILevel)
+              : max(edgeLevel[edgeI], cellILevel);
         }
     }
 
-    // Note: in order to avoid very difficult and time-consuming parallelisation
-    // of edge cell connectivity and edge cell values, we enforce a more
-    // stringent face-based consistency across processor boundaries. Basically,
-    // if a face-based consistency of 1:1 (not 2:1 as for ordinary faces) is
-    // ensured, the edge-based consistency becomes a local operation (I'm not
-    // 100% sure to be honest whether this is true all the time since there are
-    // countless variants when dealing with arbitrary polyhedral cells).
-    // See faceConsistentRefinement for details. VV, 3/Apr/2018.
+    if (maxSet)
+    {
+        syncTools::syncEdgeList(mesh_, edgeLevel, minEqOp<label>(), labelMax);
+    }
+    else
+    {
+        syncTools::syncEdgeList(mesh_, edgeLevel, maxEqOp<label>(), labelMin);
+    }
+
+    forAll (meshEdgeCells, edgeI)
+    {
+        for (const label cellI : meshEdgeCells[edgeI])
+        {
+            const label cellILevel =
+                cellLevel_[cellI] - unrefineCell.get(cellI);
+
+            if (maxSet && cellILevel > edgeLevel[edgeI] + 1)
+            {
+                nChanged +=
+                    !unrefineCell.get(cellI) && unrefineCell.set(cellI);
+            }
+            else if (!maxSet && cellILevel < edgeLevel[edgeI] - 1)
+            {
+                if (!unrefineCell.get(cellI))
+                {
+                    FatalErrorInFunction
+                        << "problem" << abort(FatalError);
+                }
+
+                nChanged += unrefineCell.unset(cellI);
+            }
+        }
+    }
 
     // Return number of changed cells
     return nChanged;
 }
 
 
-Foam::label Foam::refinement::getCellClusters(labelList& clusters) const
+Foam::label Foam::refinement::getCellClusters
+(
+    const labelUList& parentCells,
+    labelList& clusters
+)
 {
     // Count up the number of clusters that have been refined atleast once
     Map<label> count;
-    forAll(parentCells_, ci)
+    forAll(parentCells, ci)
     {
-        const label celli = parentCells_[ci];
-        if (parentCells_[ci] == -1)
+        const label celli = parentCells[ci];
+        if (celli == -1)
         {}
         else if (!count.found(celli))
         {
@@ -639,12 +597,12 @@ Foam::label Foam::refinement::getCellClusters(labelList& clusters) const
     }
 
     // Return the list of clusters and their children cells
-    clusters.setSize(mesh_.nCells(), -1);
-    forAll(parentCells_, celli)
+    clusters.setSize(parentCells.size(), -1);
+    forAll(parentCells, celli)
     {
-        if (map.found(parentCells_[celli]))
+        if (map.found(parentCells[celli]))
         {
-            clusters[celli] = map[parentCells_[celli]];
+            clusters[celli] = map[parentCells[celli]];
         }
     }
     return i;
@@ -1110,25 +1068,27 @@ void Foam::refinement::distribute(const mapDistributePolyMesh& map)
 
 void Foam::refinement::add
 (
+    const polyMesh& mesh,
+    const labelUList& parentCells,
     boolList& blockedFace,
     PtrList<labelList>& specifiedProcessorFaces,
     labelList& specifiedProcessor,
     List<labelPair>& explicitConnections
-) const
+)
 {
-    blockedFace.setSize(mesh_.nFaces(), true);
+    blockedFace.setSize(mesh.nFaces(), true);
 
     // Find common parent for all cells
     labelList cellToCluster;
-    getCellClusters(cellToCluster);
+    getCellClusters(parentCells, cellToCluster);
 
     // Unblock all faces inbetween same cluster
     label nUnblocked = 0;
 
-    forAll(mesh_.faceNeighbour(), faceI)
+    forAll(mesh.faceNeighbour(), faceI)
     {
-        label ownCluster = cellToCluster[mesh_.faceOwner()[faceI]];
-        label neiCluster = cellToCluster[mesh_.faceNeighbour()[faceI]];
+        label ownCluster = cellToCluster[mesh.faceOwner()[faceI]];
+        label neiCluster = cellToCluster[mesh.faceNeighbour()[faceI]];
 
         if (ownCluster != -1 && ownCluster == neiCluster)
         {
@@ -1143,35 +1103,37 @@ void Foam::refinement::add
     if (debug)
     {
         reduce(nUnblocked, sumOp<label>());
-        Info<< type() << " : unblocked " << nUnblocked << " faces" << endl;
+        Info<< typeName << " : unblocked " << nUnblocked << " faces" << endl;
     }
 
-    syncTools::syncFaceList(mesh_, blockedFace, andEqOp<bool>());
+    syncTools::syncFaceList(mesh, blockedFace, andEqOp<bool>());
 }
 
 
 void Foam::refinement::apply
 (
+    const polyMesh& mesh,
+    const labelUList& parentCells,
     const boolList& blockedFace,
     const PtrList<labelList>& specifiedProcessorFaces,
     const labelList& specifiedProcessor,
     const List<labelPair>& explicitConnections,
     labelList& decomposition
-) const
+)
 {
     // Find common parent for all cells
     labelList cellToCluster;
-    label nClusters = getCellClusters(cellToCluster);
+    label nClusters = getCellClusters(parentCells, cellToCluster);
 
     // Unblock all faces inbetween same cluster
     labelList clusterToProc(nClusters, -1);
 
     label nChanged = 0;
 
-    forAll(mesh_.faceNeighbour(), faceI)
+    forAll(mesh.faceNeighbour(), faceI)
     {
-        label own = mesh_.faceOwner()[faceI];
-        label nei = mesh_.faceNeighbour()[faceI];
+        label own = mesh.faceOwner()[faceI];
+        label nei = mesh.faceNeighbour()[faceI];
 
         label ownCluster = cellToCluster[own];
         label neiCluster = cellToCluster[nei];
