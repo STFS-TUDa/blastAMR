@@ -23,6 +23,7 @@ EXE_INC = -std=c++17 \
     -I$(LIB_SRC)/finiteArea/lnInclude \
     -I$(LIB_SRC)/faOptions/lnInclude \
     -I$(FOAM_USER_LIBBIN)/catch2/include \
+    -I$(FOAM_USER_LIBBIN)/rapidcheck/include \
     -I../../src/dynamicMesh/lnInclude \
     -I../../src/lagrangian/lnInclude \
     -I../../src/errorEstimators/lnInclude \
@@ -42,5 +43,6 @@ EXE_LIBS = \
     -lsurfaceFilmModels \
     -L$(FOAM_USER_LIBBIN) -L$(FOAM_LIBBIN)/$(FOAM_MPI) \
     -L$(FOAM_USER_LIBBIN)/catch2/lib -l:libCatch2.a \
+    -L$(FOAM_USER_LIBBIN)/rapidcheck/lib -l:librapidcheck.a \
     -ldynamicFvMesh -loverset -lPstream -lamrDynamicMesh \
     -lamrDynamicFvMesh -lamrIndicators -lamrLagrangian

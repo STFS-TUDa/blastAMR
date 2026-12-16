@@ -43,6 +43,7 @@ jobs:
           source /usr/lib/openfoam/openfoam2506/etc/bashrc
           mkdir -p $FOAM_USER_LIBBIN
           ./Allwmake
+          tests/installRapidcheck
 
       - name: Test in serial
         run: |

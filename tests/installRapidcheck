@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Install rapidcheck (property-based testing) to $FOAM_USER_LIBBIN/rapidcheck
+# for the adaptiveFvMesh tests
+set -e
+
+prefix="$FOAM_USER_LIBBIN/rapidcheck"
+commit=2c3c4365aca21ef4e612768fdc95b1ce8b39a651
+
+if [ -f "$prefix/lib/librapidcheck.a" ]; then
+    exit 0
+fi
+
+src="$(mktemp -d)"
+trap 'rm -rf "$src"' EXIT
+git clone -q https://github.com/emil-e/rapidcheck "$src"
+git -C "$src" checkout -q "$commit"
+cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$prefix"
+cmake --build "$src/build" -j "$(nproc)"
+cmake --install "$src/build"
+# The Catch2 integration header is not installed by CMake
+cp "$src/extras/catch/include/rapidcheck/catch.h" "$prefix/include/rapidcheck/"
