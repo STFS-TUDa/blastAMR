@@ -316,26 +316,35 @@ public:
         // Helpers for decompositionConstraint
 
             //- Return the cluster number for all cells
-            label getCellClusters(labelList&) const;
-
-            //- Add my decomposition constraints
-            void add
+            static label getCellClusters
             (
+                const labelUList& parentCells,
+                labelList& clusters
+            );
+
+            //- Add decomposition constraints keeping cells with a common
+            //  parent together
+            static void add
+            (
+                const polyMesh& mesh,
+                const labelUList& parentCells,
                 boolList& blockedFace,
                 PtrList<labelList>& specifiedProcessorFaces,
                 labelList& specifiedProcessor,
                 List<labelPair>& explicitConnections
-            ) const;
+            );
 
             //- Apply any additional post-decomposition constraints
-            void apply
+            static void apply
             (
+                const polyMesh& mesh,
+                const labelUList& parentCells,
                 const boolList& blockedFace,
                 const PtrList<labelList>& specifiedProcessorFaces,
                 const labelList& specifiedProcessor,
                 const List<labelPair>& explicitConnections,
                 labelList& decomposition
-            ) const;
+            );
 
 
         //- Write

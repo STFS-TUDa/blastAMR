@@ -37,12 +37,15 @@ SourceFiles
 #define polyRefinementConstraint_H
 
 #include "decompositionConstraint.H"
+#include "labelIOList.H"
+#include "autoPtr.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 namespace Foam
 {
 
+class fvMeshPolyRefiner;
 
 /*---------------------------------------------------------------------------*\
                  Class polyRefinementConstraint Declaration
@@ -52,7 +55,15 @@ class polyRefinementConstraint
 :
     public decompositionConstraint
 {
-    // Private Data
+    // Private Member Functions
+
+        //- Return the parent cells of the refiner registered with the mesh,
+        //  or of a refiner read into storagePtr if there is none
+        const labelUList& parentCells
+        (
+            const polyMesh& mesh,
+            autoPtr<const fvMeshPolyRefiner>& storagePtr
+        ) const;
 
 public:
 
