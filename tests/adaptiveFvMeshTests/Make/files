@@ -2,6 +2,7 @@ $(FOAM_FOAMUT)/tests/testDriver.C
 
 abortHandle.C
 adaptiveFvMeshTest.C
+adaptiveFvMeshPropertyTest.C
 cloudSupportTest.C
 adaptiveFvMeshCloudTest.C
 adaptiveFvMeshKinematicCloudTest.C
