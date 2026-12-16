@@ -675,10 +675,14 @@ bool Foam::fvMeshPolyRefiner::refine
 void Foam::fvMeshPolyRefiner::updateMesh(const mapPolyMesh& mpm)
 {
     fvMeshRefiner::updateMesh(mpm);
-    if (!isBalancing_)
+
+    // Refinement data and base levels are moved by distribute when balancing
+    if (isBalancing_)
     {
-        refiner_->updateMesh(mpm);
+        return;
     }
+
+    refiner_->updateMesh(mpm);
 
     // Remap baseCellLevel_ on topology change
     if (baseCellLevel_.size() && mpm.cellMap().size())
