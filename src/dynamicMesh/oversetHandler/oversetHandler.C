@@ -177,10 +177,11 @@ void Foam::oversetHandler::read(const dictionary& dict)
 }
 
 
-Foam::label Foam::oversetHandler::protectCells(volScalarField& error) const
+void Foam::oversetHandler::markProtectedCells
+(
+    boolList& protectedCells
+) const
 {
-    label nProtected = 0;
-
     // Cells carried by a motion solver cannot be refined: OpenFOAM places
     // the points introduced by refinement in the reference configuration by
     // assuming the motion is a pure scaling (points0MotionSolver::updateMesh),
@@ -191,35 +192,22 @@ Foam::label Foam::oversetHandler::protectCells(volScalarField& error) const
         {
             for (const label celli : cz)
             {
-                error[celli] = 0.0;
-                nProtected++;
+                protectedCells[celli] = true;
             }
         }
     }
 
-    const auto* stencilPtr =
-        oversetMesh_.findObject<cellCellStencilObject>
-        (
-            cellCellStencilObject::typeName
-        );
-
-    if (!stencilPtr)
-    {
-        return nProtected;
-    }
-
-    const labelUList& cellTypes = stencilPtr->cellTypes();
+    // Built here if no solve has needed it yet, so that the first
+    // adaptation already knows the holes
+    const labelUList& cellTypes = Stencil::New(oversetMesh_).cellTypes();
 
     forAll(cellTypes, celli)
     {
         if (cellTypes[celli] == cellCellStencil::HOLE)
         {
-            error[celli] = 0.0;
-            nProtected++;
+            protectedCells[celli] = true;
         }
     }
-
-    return nProtected;
 }
 
 

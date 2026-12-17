@@ -158,10 +158,9 @@ public:
         //- Read settings
         virtual void read(const dictionary& dict);
 
-        //- Exclude cells from adaptation by zeroing their error estimate:
-        //  hole cells, and any cell in a zone named by protectZones.
-        //  Returns the number of cells protected on this processor
-        virtual label protectCells(volScalarField& error) const;
+        //- Mark the cells excluded from refinement: hole cells, and any
+        //  cell in a zone named by protectZones
+        virtual void markProtectedCells(boolList& protectedCells) const;
 
         //- Remap zoneID onto the new cells. Must run *before*
         //  fvMesh::updateMesh: correcting the overset boundary conditions
