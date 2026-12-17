@@ -187,6 +187,15 @@ public:
         //  nRefinementBufferLayers cells
         label protectPatches(const label nRefinementBufferLayers);
 
+        //- Keep the marked cells unrefined, with a band around them wide
+        //  enough that the refiner's buffers cannot reach them. Returns the
+        //  number of cells in the band on this processor
+        label protectCells
+        (
+            boolList& protectedCells,
+            const label nRefinementBufferLayers
+        );
+
         //- Extend a list of marked cells through points
         void extendMarkedCellsAcrossPoints
         (

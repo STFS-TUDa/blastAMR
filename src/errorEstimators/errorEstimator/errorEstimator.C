@@ -373,6 +373,31 @@ Foam::label Foam::errorEstimator::protectPatches
     return nProtectedCells;
 }
 
+Foam::label Foam::errorEstimator::protectCells
+(
+    boolList& protectedCells,
+    const label nRefinementBufferLayers
+)
+{
+    // As for patches with one protected layer: the marked cells
+    for (label i=0; i<nRefinementBufferLayers+maxRefinementLevel_-1; i++)
+    {
+        extendMarkedCellsAcrossPoints(protectedCells);
+    }
+
+    label nProtectedCells = 0;
+    forAll(protectedCells, celli)
+    {
+        if (protectedCells[celli])
+        {
+            error_[celli] = -1.0;
+            nProtectedCells++;
+        }
+    }
+    return nProtectedCells;
+}
+
+
 void Foam::errorEstimator::extendMarkedCellsAcrossPoints
 (
     boolList& markedCell

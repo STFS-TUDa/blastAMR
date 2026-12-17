@@ -214,7 +214,13 @@ bool Foam::amrCore::refine()
     // Protect overset hole cells
     if (oversetHandler* handler = oversetHandlerPtr())
     {
-        const label nHoles = handler->protectCells(error_->error());
+        boolList protectedCells(mesh_.nCells(), false);
+        handler->markProtectedCells(protectedCells);
+        const label nHoles = error_->protectCells
+        (
+            protectedCells,
+            refiner_->nRefinementBufferLayers()
+        );
         Info<< "Protecting " << returnReduce(nHoles, sumOp<label>())
             << " overset hole cells." << endl;
     }
