@@ -624,6 +624,10 @@ void Foam::fvMeshHexRefiner::updateMesh(const mapPolyMesh& mpm)
     {
         meshCutter_->updateMesh(mpm);
     }
+
+    // Written with the mesh they belong to, never into its initial instance
+    baseCellLevel_.instance() = mesh_.facesInstance();
+    basePointLevel_.instance() = mesh_.facesInstance();
 }
 
 
@@ -664,6 +668,10 @@ void Foam::fvMeshHexRefiner::distribute
     {
         map.distributePointData(basePointLevel_);
     }
+
+    // Written with the mesh they belong to, never into its initial instance
+    baseCellLevel_.instance() = mesh_.facesInstance();
+    basePointLevel_.instance() = mesh_.facesInstance();
 }
 
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //

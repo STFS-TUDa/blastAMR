@@ -199,7 +199,9 @@ bool Foam::adaptiveOversetFvMesh::writeObject
         amrCore_.oversetHandlerPtr()->writeZoneID();
     }
 
-    return dynamicOversetFvMesh::writeObject(streamOpt, valid);
+    const bool refinementOk = amrCore_.writeRefinementData(streamOpt);
+    const bool meshOk = dynamicOversetFvMesh::writeObject(streamOpt, valid);
+    return refinementOk && meshOk;
 }
 
 

@@ -186,6 +186,12 @@ bool Foam::functionObjects::loadBalancedAMR::execute()
 
 bool Foam::functionObjects::loadBalancedAMR::write()
 {
+    bool writeOk = true;
+    if (mesh_.time().writeTime())
+    {
+        writeOk = amrCore_.writeRefinementData(IOstreamOption());
+    }
+
     // Write error field if desired
     if (amrCore_.amrInitialized())
     {
@@ -210,7 +216,7 @@ bool Foam::functionObjects::loadBalancedAMR::write()
             << ", imbalance = " << 100*imbalance << "%" << endl;
     }
 
-    return true;
+    return writeOk;
 }
 
 

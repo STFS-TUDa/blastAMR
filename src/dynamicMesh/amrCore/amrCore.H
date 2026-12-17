@@ -213,6 +213,9 @@ public:
             //- Update after mesh topology change
             void updateMesh(const mapPolyMesh& map);
 
+            //- Write the refinement data a restart needs, with the mesh
+            bool writeRefinementData(IOstreamOption streamOpt) const;
+
             //- Distribute data after mesh redistribution
             void distribute(const mapDistributePolyMesh& map);
 };
