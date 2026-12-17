@@ -121,6 +121,7 @@ SourceFiles
 #include "fvMeshFunctionObject.H"
 #include "amrCore.H"
 #include "dynamicFvMesh.H"
+#include "MeshObject.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -128,6 +129,44 @@ namespace Foam
 {
 namespace functionObjects
 {
+
+/*---------------------------------------------------------------------------*\
+                      Class amrCoreUpdater Declaration
+\*---------------------------------------------------------------------------*/
+
+//- Forwards mesh changes to amrCore, as adaptiveFvMesh::updateMesh does for
+//  meshes that are not adaptive. Updated by fvMesh::updateMesh after the fields
+//  are mapped. Not kept through a redistribution: fvMeshDistribute clears it
+class amrCoreUpdater
+:
+    public MeshObject<fvMesh, UpdateableMeshObject, amrCoreUpdater>
+{
+    // Private Data
+
+        amrCore& amrCore_;
+
+public:
+
+    //- Runtime type information
+    TypeName("amrCoreUpdater");
+
+    // Constructors
+
+        amrCoreUpdater(const fvMesh& mesh, amrCore& core);
+
+    //- Destructor
+    virtual ~amrCoreUpdater() = default;
+
+    // Member Functions
+
+        virtual bool movePoints()
+        {
+            return true;
+        }
+
+        virtual void updateMesh(const mapPolyMesh& mpm);
+};
+
 
 /*---------------------------------------------------------------------------*\
                      Class loadBalancedAMR Declaration
@@ -147,6 +186,9 @@ class loadBalancedAMR
 
         //- Current time index to prevent double operations
         label currentTimeIndex_;
+
+        //- Name of the mesh, to find it again once it may be gone
+        const word meshName_;
 
 
     // Private Member Functions
@@ -180,7 +222,7 @@ public:
 
 
     //- Destructor
-    virtual ~loadBalancedAMR() = default;
+    virtual ~loadBalancedAMR();
 
 
     // Member Functions
