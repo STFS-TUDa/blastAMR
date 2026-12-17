@@ -129,12 +129,17 @@ void Foam::meshTools::mapNewInternalFaces
     Field<T> tsFld(mesh.nFaces(), Zero);
     SubField<T>(tsFld, mesh.nInternalFaces()) = sFld.primitiveField();
 
+    // Faces of patches without values (empty) take no part in the average
+    boolList hasValue(mesh.nFaces(), false);
+    SubList<bool>(hasValue, mesh.nInternalFaces()) = true;
+
     const typename GeoField::Boundary& bFld = sFld.boundaryField();
     forAll(bFld, patchi)
     {
         label facei = mesh.boundaryMesh()[patchi].start();
         for (const T& val : bFld[patchi])
         {
+            hasValue[facei] = true;
             tsFld[facei++] = val;
         }
     }
@@ -157,7 +162,7 @@ void Foam::meshTools::mapNewInternalFaces
 
         for (const label ownFacei : cells[owner[facei]])
         {
-            if (faceMap[ownFacei] != -1)
+            if (faceMap[ownFacei] != -1 && hasValue[ownFacei])
             {
                 sum += tsFld[ownFacei];
                 counter++;
@@ -166,7 +171,7 @@ void Foam::meshTools::mapNewInternalFaces
 
         for (const label neiFacei : cells[neighbour[facei]])
         {
-            if (faceMap[neiFacei] != -1)
+            if (faceMap[neiFacei] != -1 && hasValue[neiFacei])
             {
                 sum += tsFld[neiFacei];
                 counter++;
