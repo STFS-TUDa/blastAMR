@@ -84,7 +84,7 @@ void Foam::errorEstimators::scaledDelta::update(const bool scale)
             mesh_
         ),
         mesh_,
-        0.0
+        dimensionedScalar("zero", dimless, 0.0)
     );
     this->getFieldValue(fieldName_, x);
     if (mag(offset_) > SMALL)
