@@ -554,7 +554,10 @@ Foam::fvMeshBalance::distribute()
     syncOldTimeFields<surfaceSymmTensorField>();
     syncOldTimeFields<surfaceTensorField>();
 
-    blastMeshObject::preDistribute<fvMesh>(mesh_);
+    blastMeshObject::heldObjects<fvMesh> heldMeshObjects
+    (
+        blastMeshObject::preDistribute<fvMesh>(mesh_)
+    );
 
     // zoneID is a plain registered list: nothing maps it across a
     // redistribution, so keep a copy of it on the old decomposition
@@ -753,7 +756,7 @@ Foam::fvMeshBalance::distribute()
     //         << endl;
     //}
 
-    blastMeshObject::distribute<fvMesh>(mesh_, map());
+    blastMeshObject::distribute<fvMesh>(heldMeshObjects, map());
 
     if (oversetHandler* handler = oversetHandler::lookup(mesh_))
     {

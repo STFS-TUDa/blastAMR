@@ -28,82 +28,76 @@ License
 /* * * * * * * * * * * * * * * Static Member Data  * * * * * * * * * * * * * */
 
 template<class Mesh>
-void Foam::blastMeshObject::preDistribute
+Foam::blastMeshObject::heldObjects<Mesh>
+Foam::blastMeshObject::preDistribute
 (
     objectRegistry& obr
 )
 {
-    HashTable<DistributeableMeshObject<Mesh>*> meshObjects
+    UPtrList<DistributeableMeshObject<Mesh>> objs
     (
-        obr.lookupClass<DistributeableMeshObject<Mesh>>()
+        obr.sorted<DistributeableMeshObject<Mesh>>()
     );
 
-    if (meshObject::debug)
+    heldObjects<Mesh> held;
+    held.owned.resize(objs.size());
+    held.borrowed.resize(objs.size());
+    forAll(objs, i)
     {
-        Pout<< "meshObject::preDistribute(objectRegistry&,"
-            << "mapDistributePolyMesh&): updating " << Mesh::typeName
-            << " meshObjects for region " << obr.name() << endl;
+        DistributeableMeshObject<Mesh>& obj = objs[i];
+
+        if (meshObject::debug)
+        {
+            Pout<< "meshObject::preDistribute : " << obj.name() << endl;
+        }
+        obj.preDistribute();
+
+        if (obj.ownedByRegistry())
+        {
+            obj.release();
+            held.owned.set(i, &obj);
+        }
+        else
+        {
+            held.borrowed.set(i, &obj);
+        }
+        obj.checkOut();
     }
 
-    forAllIter
-    (
-        typename HashTable<DistributeableMeshObject<Mesh>*>,
-        meshObjects,
-        iter
-    )
-    {
-        if (isA<DistributeableMeshObject<Mesh>>(*iter()))
-        {
-            if (meshObject::debug)
-            {
-                Pout<< "    Updating " << iter()->name() << endl;
-            }
-            dynamic_cast<DistributeableMeshObject<Mesh>*>
-            (
-                iter()
-            )->preDistribute();
-        }
-    }
+    return held;
 }
 
 
 template<class Mesh>
 void Foam::blastMeshObject::distribute
 (
-    objectRegistry& obr,
+    heldObjects<Mesh>& held,
     const mapDistributePolyMesh& map
 )
 {
-    HashTable<DistributeableMeshObject<Mesh>*> meshObjects
-    (
-        obr.lookupClass<DistributeableMeshObject<Mesh>>()
-    );
-
-    if (meshObject::debug)
+    forAll(held.owned, i)
     {
-        Pout<< "meshObject::distribute(objectRegistry&,"
-            << "mapDistributePolyMesh&): updating " << Mesh::typeName
-            << " meshObjects for region " << obr.name() << endl;
-    }
-
-    forAllIter
-    (
-        typename HashTable<DistributeableMeshObject<Mesh>*>,
-        meshObjects,
-        iter
-    )
-    {
-        if (isA<DistributeableMeshObject<Mesh>>(*iter()))
+        DistributeableMeshObject<Mesh>* objPtr = nullptr;
+        if (held.owned.test(i))
         {
-            if (meshObject::debug)
-            {
-                Pout<< "    Updating " << iter()->name() << endl;
-            }
-            dynamic_cast<DistributeableMeshObject<Mesh>*>
-            (
-                iter()
-            )->distribute(map);
+            objPtr = held.owned.release(i).release();
+            objPtr->store();
         }
+        else if (held.borrowed.test(i))
+        {
+            objPtr = held.borrowed.get(i);
+            objPtr->checkIn();
+        }
+        else
+        {
+            continue;
+        }
+
+        if (meshObject::debug)
+        {
+            Pout<< "meshObject::distribute : " << objPtr->name() << endl;
+        }
+        objPtr->distribute(map);
     }
 }
 

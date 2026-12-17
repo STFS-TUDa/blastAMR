@@ -42,6 +42,7 @@ SourceFiles
 #include "fvMesh.H"
 #include "MeshObject.H"
 #include "mapDistributePolyMesh.H"
+#include "PtrList.H"
 
 namespace Foam
 {
@@ -50,19 +51,36 @@ namespace Foam
                    Class DistributeableMeshObject Declaration
 \*---------------------------------------------------------------------------*/
 
+template<class Mesh> class DistributeableMeshObject;
+
 class blastMeshObject
 {
 public:
+    //- Distributeable mesh objects kept out of the registry while the mesh
+    //  is redistributed
     template<class Mesh>
-    static void preDistribute
+    struct heldObjects
+    {
+        //- Owned by the registry before: deleted if never put back
+        PtrList<DistributeableMeshObject<Mesh>> owned;
+
+        //- Owned elsewhere
+        UPtrList<DistributeableMeshObject<Mesh>> borrowed;
+    };
+
+    //- Call preDistribute on the distributeable mesh objects and take them
+    //  out of the registry: a redistribution deletes every mesh object
+    template<class Mesh>
+    static heldObjects<Mesh> preDistribute
     (
         objectRegistry& obr
     );
 
+    //- Put the objects back into their registry and distribute them
     template<class Mesh>
     static void distribute
     (
-        objectRegistry& obr,
+        heldObjects<Mesh>& held,
         const mapDistributePolyMesh& map
     );
 };
@@ -79,14 +97,14 @@ class DistributeableMeshObject
 {
 public:
 
-    DistributeableMeshObject(const word& typeName, const objectRegistry& obr)
+    explicit DistributeableMeshObject(const Mesh& mesh)
     :
-        MeshObject<Mesh, UpdateableMeshObject, blastMeshObject>(typeName, obr)
+        MeshObject<Mesh, UpdateableMeshObject, blastMeshObject>(mesh)
     {}
 
-    DistributeableMeshObject(const word& typeName, const IOobject& io)
+    DistributeableMeshObject(const word& objName, const Mesh& mesh)
     :
-        MeshObject<Mesh, UpdateableMeshObject, blastMeshObject>(typeName, io)
+        MeshObject<Mesh, UpdateableMeshObject, blastMeshObject>(objName, mesh)
     {}
 
     virtual void preDistribute()
