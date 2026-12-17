@@ -252,21 +252,32 @@ void Foam::fvMeshBalance::read(const dictionary& balanceDict)
     }
 
     // Change decomposition method if entry is present
-    if (balanceDict.found("method"))// || balanceDict.found("decomposer"))
-    {
-        word method(balanceDict.lookup("method"));
+    const word currentMethod
+    (
+        decompositionDict_.getOrDefault<word>("method", word::null)
+    );
+    const word method
+    (
+        balanceDict.getOrDefault<word>("method", currentMethod)
+    );// || balanceDict.found("decomposer"))
     //        (
     //            {"method"}
     //             {"decomposer", "method"},
     //        );
+
+    // A method other than the current one: its coefficients come from here,
+    // and the decomposer is rebuilt with it
+    if (method != currentMethod)
+    {
         decompositionDict_.set("method", method);
 
-        // Remove optional coeffs dictionary since it would override entries and
-        // not necessarily be overridden
+        // Remove optional coeffs dictionary since it would override entries
+        // and not necessarily be overridden
         if (decompositionDict_.isDict(method + "Coeffs"))
         {
             decompositionDict_.remove(method + "Coeffs");
         }
+        decomposer_.clear();
     }
     decompositionDict_ <<= balanceDict;
 }
