@@ -89,6 +89,7 @@ doc/Doxygen/DTAGS
 **/testData
 **/compile_commands.json
 **/*TestDriver
+**/testDriver
 
 # Ignore XML reports
 *.xml

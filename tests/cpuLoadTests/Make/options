@@ -1,0 +1,19 @@
+include $(GENERAL_RULES)/mpi-rules
+
+EXE_INC = -std=c++17 $(PFLAGS) $(PINC) \
+    -I$(LIB_SRC)/finiteVolume/lnInclude \
+    -I$(LIB_SRC)/meshTools/lnInclude \
+    -I$(LIB_SRC)/parallel/decompose/decompositionMethods/lnInclude \
+    -I$(FOAM_USER_LIBBIN)/catch2/include \
+    -I$(FOAM_USER_LIBBIN)/rapidcheck/include \
+    -I../adaptiveFvMeshTests \
+    -I../../src/loadPolicies/lnInclude \
+    -I../../src/cpuLoad/lnInclude
+
+EXE_LIBS = $(PLIBS) \
+    -lfiniteVolume \
+    -lmeshTools \
+    -ldecompositionMethods \
+    -L$(FOAM_USER_LIBBIN)/catch2/lib -l:libCatch2.a \
+    -L$(FOAM_USER_LIBBIN)/rapidcheck/lib -l:librapidcheck.a \
+    -L$(FOAM_USER_LIBBIN) -lamrLoadPolicies -lamrCPULoad
