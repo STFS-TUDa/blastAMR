@@ -4,6 +4,10 @@ abortHandle.C
 adaptiveFvMeshTest.C
 adaptiveFvMeshPropertyTest.C
 errorEstimatorPropertyTest.C
+restartPropertyTest.C
+directionalRefinerPropertyTest.C
+oversetPropertyTest.C
+distributeHookPropertyTest.C
 cloudSupportTest.C
 adaptiveFvMeshCloudTest.C
 adaptiveFvMeshKinematicCloudTest.C
