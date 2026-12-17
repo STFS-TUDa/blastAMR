@@ -20,15 +20,15 @@ FoamFile
 (
     back
     {
-        type            patch;
-        physicalType    patch;
+        type            empty;
+        inGroups        1(empty);
         nFaces          946;
         startFace       1379;
     }
     front
     {
-        type            patch;
-        physicalType    patch;
+        type            empty;
+        inGroups        1(empty);
         nFaces          946;
         startFace       2325;
     }

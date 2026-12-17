@@ -3,18 +3,20 @@
 #include <rapidcheck.h>
 #include <rapidcheck/catch.h>
 
-#include "adaptiveFvMesh.H"
-#include "clock.H"
+#include "dynamicFvMesh.H"
+#include "functionObject.H"
 #include "fvCFD.H"
 #include "labelIOList.H"
+#include "rcSeed.H"
 #include "surfaceInterpolate.H"
 #include "syncTools.H"
 
 using namespace Foam;
 extern Time *timePtr;
 
-// Random refine/unrefine sequences on adaptiveFvMesh, checking after every
-// mesh update the invariants AMR and load balancing must keep. Set RC_PARAMS
+// Random refine/unrefine sequences, through adaptiveFvMesh or the
+// loadBalancedAMR function object, checking after every mesh update the
+// invariants AMR and load balancing must keep. Set RC_PARAMS
 // (e.g. "max_success=300") to tune; a failure prints the shrunk scenario.
 
 #define RC_ASSERT_MSG(cond, msg)                                               \
@@ -31,6 +33,9 @@ struct Box {
 };
 
 struct Scenario {
+  std::string route; // adaptiveFvMesh or the loadBalancedAMR function object
+  std::vector<std::string> protectedPatches;
+  int nPatchesBuffers;
   std::string refiner;
   std::string balance;
   int maxRef;
@@ -65,8 +70,11 @@ void setMarker(const fvMesh &mesh, volScalarField &test, const Box &fb) {
   const point hi(bb.min().x() + fb.x1 * s.x(), bb.min().y() + fb.y1 * s.y(),
                  bb.min().z() + fb.z1 * s.z());
   const bool is2D = mesh.nSolutionD() == 2;
+  // Every processor builds the cell centres: that exchanges processor data,
+  // and a processor may hold no cells
+  const volVectorField &C = mesh.C();
   forAll(test, ci) {
-    const point &c = mesh.C()[ci];
+    const point &c = C[ci];
     const bool in = c.x() >= lo.x() && c.x() <= hi.x() && c.y() >= lo.y() &&
                     c.y() <= hi.y() &&
                     (is2D || (c.z() >= lo.z() && c.z() <= hi.z()));
@@ -133,6 +141,47 @@ void checkLevelJumps(const fvMesh &mesh, const bool edgeCheck,
                                       std::to_string(maxEdgeJump));
 }
 
+// Refinement levels sized for the mesh, and level 0 next to protected patches
+void checkRefinementData(const fvMesh &mesh,
+                         const std::vector<std::string> &protectedPatches,
+                         const std::string &where) {
+  label nBadSize = 0;
+  if (mesh.foundObject<labelIOList>("cellLevel")) {
+    nBadSize +=
+        mesh.lookupObject<labelIOList>("cellLevel").size() != mesh.nCells();
+  }
+  if (mesh.foundObject<labelIOList>("pointLevel")) {
+    nBadSize +=
+        mesh.lookupObject<labelIOList>("pointLevel").size() != mesh.nPoints();
+  }
+  reduce(nBadSize, sumOp<label>());
+  RC_ASSERT_MSG(nBadSize == 0,
+                where + ": cellLevel/pointLevel not sized for the mesh");
+
+  if (protectedPatches.empty() || !mesh.foundObject<labelIOList>("cellLevel")) {
+    return;
+  }
+  const labelList &cl = mesh.lookupObject<labelIOList>("cellLevel");
+  const volVectorField &C = mesh.C();
+  label nChanged = 0;
+  std::string changed;
+  for (const auto &pn : protectedPatches) {
+    const label pi = mesh.boundaryMesh().findPatchID(pn);
+    for (const label ci : mesh.boundaryMesh()[pi].faceCells()) {
+      if (cl[ci] != 0) {
+        nChanged++;
+        OStringStream os;
+        os << " " << pn << " cell at " << C[ci] << " level " << cl[ci];
+        changed += os.str();
+      }
+    }
+  }
+  reduce(nChanged, sumOp<label>());
+  RC_ASSERT_MSG(nChanged == 0, where + ": " + std::to_string(nChanged) +
+                                   " cells next to protected patches changed "
+                                   "level:" + changed);
+}
+
 void checkInvariants(const fvMesh &mesh, const scalar V0,
                      const scalarField &A0, const volVectorField &U,
                      const surfaceScalarField &phi, const volScalarField &uni,
@@ -192,28 +241,32 @@ void runScenario(const Scenario &sc) {
   Time &runTime = *timePtr;
   runTime.setTime(0.0, 0);
 
-  IStringStream is("dynamicFvMesh adaptiveFvMesh; errorEstimator fieldValue;"
-                   "fieldName test; balance " +
-                   sc.balance + "; refiner " + sc.refiner +
-                   ";"
-                   "refineInterval 1; unrefineInterval 1; balanceInterval 1;"
-                   "lowerRefineLevel 0.5; unrefineLevel 0.5;"
-                   "nBufferLayers " +
-                   Foam::name(sc.nBuffer) +
-                   ";"
-                   "maxRefinement " +
-                   Foam::name(sc.maxRef) +
-                   ";"
-                   "correctFluxes ((phi U)); dumpLevel false;"
-                   "protectedPatches (); nPatchesBuffers 1;");
+  std::string prot;
+  for (const auto &p : sc.protectedPatches) {
+    prot += p + " ";
+  }
+  const std::string amrDict =
+      "errorEstimator fieldValue; fieldName test; balance " + sc.balance +
+      "; refiner " + sc.refiner +
+      "; refineInterval 1; unrefineInterval 1; balanceInterval 1;"
+      "lowerRefineLevel 0.5; unrefineLevel 0.5; nBufferLayers " +
+      std::to_string(sc.nBuffer) +
+      "; maxRefinement " + std::to_string(sc.maxRef) +
+      "; correctFluxes ((phi U)); dumpLevel false; protectedPatches (" + prot +
+      "); nPatchesBuffers " + std::to_string(sc.nPatchesBuffers) + ";";
+  const bool fo = sc.route == "functionObject";
+  IStringStream is(std::string("dynamicFvMesh ") +
+                   (fo ? "staticFvMesh; " : "adaptiveFvMesh; ") + amrDict);
   IOdictionary dynamicMeshDict(IOobject("dynamicMeshDict", runTime.constant(),
                                         runTime, IOobject::NO_READ,
                                         IOobject::NO_WRITE),
                                is);
   dynamicMeshDict.regIOobject::write();
 
-  adaptiveFvMesh mesh(IOobject("", runTime.constant(), runTime,
-                               IOobject::MUST_READ, IOobject::NO_WRITE));
+  autoPtr<dynamicFvMesh> meshPtr(dynamicFvMesh::New(
+      IOobject(polyMesh::defaultRegion, runTime.constant(), runTime,
+               IOobject::MUST_READ, IOobject::NO_WRITE)));
+  dynamicFvMesh &mesh = meshPtr();
 
   volScalarField test(IOobject("test", runTime.timeName(), mesh,
                                IOobject::NO_READ, IOobject::NO_WRITE, true),
@@ -242,14 +295,26 @@ void runScenario(const Scenario &sc) {
   const scalar G0 = gSum(g.primitiveField() * mesh.V());
   const bool edgeCheck = sc.refiner == "polyRefiner";
 
+  autoPtr<functionObject> foPtr;
+  if (fo) {
+    IStringStream fis("type loadBalancedAMR; libs (amrFunctionObjects); " +
+                      amrDict);
+    foPtr = functionObject::New("amr", runTime, dictionary(fis));
+  }
+
   auto step = [&](const Box &b, const std::string &where) {
     setMarker(mesh, test, b);
     runTime++;
     try {
-      mesh.update();
+      if (fo) {
+        foPtr->execute();
+      } else {
+        mesh.update();
+      }
     } catch (const Foam::error &e) {
       RC_FAIL(where + ": FatalError " + std::string(e.message()));
     }
+    checkRefinementData(mesh, sc.protectedPatches, where);
     checkInvariants(mesh, V0, A0, U, phi, uni, g, G0, edgeCheck, where);
   };
 
@@ -270,33 +335,26 @@ void runScenario(const Scenario &sc) {
   runTime.setTime(0.0, 0);
 }
 
-// All processors must draw the same scenarios
-void shareSeed() {
-  if (!Pstream::parRun()) {
-    return;
-  }
-  const char *env = std::getenv("RC_PARAMS");
-  std::string params = env ? env : "";
-  if (params.find("seed=") != std::string::npos) {
-    return;
-  }
-  label seed = Pstream::master() ? label(clock::getTime() % 1000000) : 0;
-  reduce(seed, sumOp<label>());
-  params += (params.empty() ? "" : " ") + std::string("seed=") +
-            std::to_string(seed);
-  setenv("RC_PARAMS", params.c_str(), 1);
-}
-
 } // namespace
 
 TEST_CASE("AMR invariants hold under random refine/unrefine sequences",
           "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
   FatalError.throwExceptions();
-  shareSeed();
-  const bool polyCase = timePtr->caseName().find("poly") != string::npos;
+  shareRcSeed();
+  const word caseName = timePtr->caseName();
+  const bool polyCase = caseName.find("poly") != string::npos;
+  const std::vector<std::string> walls =
+      caseName.find("poly2D") != string::npos
+          ? std::vector<std::string>{"left", "top", "right", "bottom"}
+          : std::vector<std::string>{"movingWall", "fixedWalls"};
 
-  rc::prop("invariants hold", [polyCase]() {
+  rc::prop("invariants hold", [polyCase, walls]() {
     Scenario sc;
+    sc.route = *rc::gen::element<std::string>("adaptiveFvMesh",
+                                               "functionObject");
+    sc.protectedPatches = *rc::gen::container<std::vector<std::string>>(
+        *rc::gen::inRange(0, 3), rc::gen::elementOf(walls));
+    sc.nPatchesBuffers = *rc::gen::inRange(1, 3);
     sc.refiner = polyCase ? std::string("polyRefiner")
                           : *rc::gen::element<std::string>("polyRefiner",
                                                            "hexRefiner");
@@ -307,7 +365,7 @@ TEST_CASE("AMR invariants hold under random refine/unrefine sequences",
     sc.nBuffer = *rc::gen::inRange(0, 3);
     sc.steps = *rc::gen::container<std::vector<Box>>(*rc::gen::inRange(1, 9),
                                                      genBox());
-    RC_TAG(sc.refiner, sc.balance, sc.maxRef);
+    RC_TAG(sc.route, sc.refiner, sc.balance, sc.maxRef);
     runScenario(sc);
   });
 }

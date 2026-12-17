@@ -135,7 +135,9 @@ TEST_CASE("Check refinement/unrefinement polyhedral AMR/LB functionality for "
 
   // Require that the new box gets refined to at least 4xmaxRefLx the original
   // cell count This is an inaccurate check; but there is nothing we can do.
-  REQUIRE(newRefBoxNCells >= 4 * origRefBoxNCells);
+  // In 2D a triangle splits into 3 cells only
+  const label minSplit = mesh.nGeometricD() == 2 ? 3 : 4;
+  REQUIRE(newRefBoxNCells >= minSplit * origRefBoxNCells);
 
   label newBoxNCells = -1;
 
