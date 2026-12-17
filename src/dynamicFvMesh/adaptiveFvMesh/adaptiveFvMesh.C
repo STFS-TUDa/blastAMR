@@ -239,7 +239,9 @@ bool Foam::adaptiveFvMesh::writeObject
     const bool valid
 ) const
 {
-    return dynamicFvMesh::writeObject(streamOpt, valid);
+    const bool refinementOk = amrCore_.writeRefinementData(streamOpt);
+    const bool meshOk = dynamicFvMesh::writeObject(streamOpt, valid);
+    return refinementOk && meshOk;
 }
 
 

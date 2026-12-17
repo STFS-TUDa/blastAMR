@@ -455,6 +455,22 @@ void Foam::amrCore::correctFluxes(const mapPolyMesh& map)
 }
 
 
+bool Foam::amrCore::writeRefinementData(IOstreamOption streamOpt) const
+{
+    if (!refiner_.valid())
+    {
+        return true;
+    }
+    return refiner_->writeObject
+    (
+        streamOpt.format(),
+        streamOpt.version(),
+        streamOpt.compression(),
+        true
+    );
+}
+
+
 void Foam::amrCore::updateMesh(const mapPolyMesh& map)
 {
     // Correct fluxes on new faces
