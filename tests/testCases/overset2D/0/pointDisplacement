@@ -1,0 +1,86 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2512                                  |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    arch        "LSB;label=32;scalar=64";
+    class       pointVectorField;
+    location    "0";
+    object      pointDisplacement;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+dimensions      [0 1 0 0 0 0 0];
+
+internalField   uniform (0 0 0);
+
+boundaryField
+{
+    free
+    {
+        type            uniformFixedValue;
+        patchType       overset;
+        value           uniform (0 0 0);
+        uniformValue    table;
+        uniformValueCoeffs
+        {
+            values          
+3
+(
+(0 (0 0 0))
+(1 (0.2 0 0))
+(2 (0 0 0))
+)
+;
+        }
+    }
+    walls
+    {
+        type            uniformFixedValue;
+        value           uniform (0 0 0);
+        uniformValue    constant (0 0 0);
+    }
+    hole
+    {
+        type            uniformFixedValue;
+        patchType       overset;
+        value           uniform (0 0 0);
+        uniformValue    table;
+        uniformValueCoeffs
+        {
+            values          
+3
+(
+(0 (0 0 0))
+(1 (0.2 0 0))
+(2 (0 0 0))
+)
+;
+        }
+    }
+    frontAndBack
+    {
+        type            empty;
+    }
+    left1
+    {
+        type            uniformFixedValue;
+        value           uniform (0 0 0);
+        uniformValue    constant (0 0 0);
+    }
+    right1
+    {
+        type            uniformFixedValue;
+        value           uniform (0 0 0);
+        uniformValue    constant (0 0 0);
+    }
+}
+
+
+// ************************************************************************* //

@@ -207,6 +207,7 @@ const std::vector<std::string> estimatorTypes{
 TEST_CASE("Error estimators give the same errors on a decomposed mesh",
           "[hex2D][hex3D][poly2D][poly3D][parallel]") {
   FatalError.throwExceptions();
+  FatalIOError.throwExceptions();
   shareRcSeed();
   autoPtr<fvMesh> meshPtr(readMesh(*timePtr));
   fvMesh &mesh = *meshPtr;
@@ -260,6 +261,7 @@ TEST_CASE("Error estimators give the same errors on a decomposed mesh",
 TEST_CASE("Error estimators stay bounded and keep their invariances",
           "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
   FatalError.throwExceptions();
+  FatalIOError.throwExceptions();
   shareRcSeed();
   autoPtr<fvMesh> meshPtr(readMesh(*timePtr));
   fvMesh &mesh = *meshPtr;
@@ -362,6 +364,7 @@ TEST_CASE("Error estimators stay bounded and keep their invariances",
 TEST_CASE("cellSize in cmpt mode follows the size bounds",
           "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
   FatalError.throwExceptions();
+  FatalIOError.throwExceptions();
   shareRcSeed();
   autoPtr<fvMesh> meshPtr(readMesh(*timePtr));
   fvMesh &mesh = *meshPtr;
@@ -407,5 +410,156 @@ TEST_CASE("cellSize in cmpt mode follows the size bounds",
     timePtr->setTime(0.0, 0);
     reduce(nWrong, sumOp<label>());
     RC_ASSERT_MSG(nWrong == 0, what + " (" + std::to_string(nWrong) + " cells)");
+  });
+}
+
+TEST_CASE("cellSize follows the size bounds in every size measure",
+          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+  FatalError.throwExceptions();
+  FatalIOError.throwExceptions();
+  shareRcSeed();
+  autoPtr<fvMesh> meshPtr(readMesh(*timePtr));
+  fvMesh &mesh = *meshPtr;
+  {
+    labelIOList *cl = new labelIOList(
+        IOobject("cellLevel", mesh.facesInstance(), polyMesh::meshSubDir,
+                 mesh, IOobject::NO_READ, IOobject::NO_WRITE),
+        labelList(mesh.nCells(), 0));
+    cl->store();
+  }
+
+  // Sizes as the estimator documents them, computed here from the mesh
+  const meshSizeObject &ms = meshSizeObject::New(mesh);
+  const Vector<label> &geoD = mesh.geometricD();
+  scalarField magDX(mesh.nCells(), 0);
+  forAll(magDX, ci) {
+    for (direction c = 0; c < vector::nComponents; c++) {
+      if (geoD[c] == 1) {
+        magDX[ci] += sqr(ms.dX()[ci][c]);
+      }
+    }
+  }
+  magDX = sqrt(magDX);
+  const std::map<std::string, scalarField> sizes{
+      {"volume", mesh.V().field()},
+      {"characteristic", ms.dx()},
+      {"mag", magDX}};
+
+  rc::prop("cells outside the bounds refine or coarsen", [&]() {
+    const std::string type =
+        *rc::gen::element<std::string>("volume", "characteristic", "mag");
+    const scalarField &size = sizes.at(type);
+    const scalar s0 = gAverage(size);
+    const scalar a = *rc::gen::element(0.1, 0.5, 0.9, 1.0, 1.1, 2.0, 10.0);
+    const scalar b = *rc::gen::element(0.1, 0.5, 0.9, 1.0, 1.1, 2.0, 10.0);
+    const scalar lo = min(a, b) * s0, hi = max(a, b) * s0;
+    RC_TAG(type);
+    const std::string keys = type == "volume" ? "Volume" : "Dx";
+    std::ostringstream os;
+    os.precision(17);
+    os << "errorEstimator cellSize; type " << type << "; min" << keys << " "
+       << lo << "; max" << keys << " " << hi << "; maxRefinement 3;";
+    IStringStream is(os.str());
+    const dictionary dict(is);
+    const scalarField err(estimate(mesh, dict, false));
+    label nWrong = 0;
+    std::string what;
+    forAll(err, ci) {
+      const scalar expected = size[ci] < lo ? -1 : size[ci] > hi ? 1 : 0;
+      if (err[ci] != expected) {
+        nWrong++;
+        OStringStream w;
+        w << "size " << size[ci] << " in [" << lo << ", " << hi
+          << "]: expected " << expected << " got " << err[ci];
+        what = w.str();
+      }
+    }
+    reduce(nWrong, sumOp<label>());
+    RC_ASSERT_MSG(nWrong == 0, type + ": " + std::to_string(nWrong) +
+                                   " cells, e.g. " + what);
+  });
+}
+
+TEST_CASE("fieldValue flags the magnitude of any field type",
+          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+  FatalError.throwExceptions();
+  FatalIOError.throwExceptions();
+  shareRcSeed();
+  autoPtr<fvMesh> meshPtr(readMesh(*timePtr));
+  fvMesh &mesh = *meshPtr;
+  volScalarField &f = fieldF(mesh);
+  volVectorField *vp = new volVectorField(
+      IOobject("v", mesh.time().timeName(), mesh, IOobject::NO_READ,
+               IOobject::NO_WRITE, true),
+      mesh, dimensionedVector("zero", dimless, Zero), "zeroGradient");
+  vp->store();
+  volVectorField &v = *vp;
+  label timeIndex = 0;
+
+  rc::prop("errors are the magnitude, flags follow the levels", [&]() {
+    const FieldSpec sx = *genField(), sy = *genField(), sz = *genField();
+    const bool vectorField = *rc::gen::arbitrary<bool>();
+    const bool flip = *rc::gen::arbitrary<bool>();
+    RC_TAG(vectorField ? "vector" : "scalar");
+    setField(mesh, f, sx, flip ? -1 : 1, 0);
+    {
+      const boundBox bb(mesh.points(), true);
+      forAll(v, ci) {
+        v[ci] = vector(evalField(sx, bb, mesh.C()[ci]),
+                       evalField(sy, bb, mesh.C()[ci]),
+                       evalField(sz, bb, mesh.C()[ci]));
+      }
+      v.correctBoundaryConditions();
+    }
+    const scalarField m(vectorField ? mag(v.primitiveField())()
+                                    : mag(f.primitiveField())());
+    const scalar mMax = max(gMax(m), SMALL);
+    // Levels as fractions of the largest magnitude, unrefine below refine
+    auto lvl = [&]() {
+      return mMax * *rc::gen::element(-0.1, 0.0, 0.25, 0.5, 0.75, 1.0, 2.0);
+    };
+    const scalar l1 = lvl(), l2 = lvl(), l3 = lvl(), l4 = lvl();
+    const scalar lowerRefine = min(l1, l2), upperRefine = max(l1, l2);
+    const scalar unrefine = min(l3, l4), upperUnrefine = max(l3, l4);
+    std::ostringstream os;
+    os.precision(17);
+    os << "errorEstimator fieldValue; fieldName "
+       << (vectorField ? "v" : "f") << "; lowerRefineLevel " << lowerRefine
+       << "; upperRefineLevel " << upperRefine << "; unrefineLevel "
+       << unrefine << "; upperUnrefineLevel " << upperUnrefine
+       << "; maxRefinement 2;";
+    IStringStream is(os.str());
+    const dictionary dict(is);
+
+    const scalarField raw(estimate(mesh, dict, false));
+    timePtr->setTime(scalar(++timeIndex), timeIndex);
+    const scalarField flags(estimate(mesh, dict, true));
+    timePtr->setTime(0.0, 0);
+
+    label nRaw = 0, nFlag = 0;
+    std::string what;
+    forAll(m, ci) {
+      nRaw += mag(raw[ci] - m[ci]) > 1e-12 * mMax;
+      const scalar expected =
+          (m[ci] < unrefine || m[ci] > upperUnrefine)  ? -1
+          : (m[ci] > lowerRefine && m[ci] < upperRefine) ? 1
+                                                         : 0;
+      if (flags[ci] != expected) {
+        nFlag++;
+        OStringStream w;
+        w << "|field| " << m[ci] << " refine (" << lowerRefine << ", "
+          << upperRefine << ") unrefine below " << unrefine << " or above "
+          << upperUnrefine << ": expected " << expected << " got "
+          << flags[ci];
+        what = w.str();
+      }
+    }
+    reduce(nRaw, sumOp<label>());
+    reduce(nFlag, sumOp<label>());
+    RC_ASSERT_MSG(nRaw == 0, std::to_string(nRaw) +
+                                 " cells whose error is not the magnitude");
+    RC_ASSERT_MSG(nFlag == 0, std::to_string(nFlag) + " cells flagged wrong, "
+                                                      "e.g. " +
+                                  what);
   });
 }

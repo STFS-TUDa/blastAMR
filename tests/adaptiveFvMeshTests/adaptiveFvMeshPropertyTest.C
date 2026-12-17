@@ -7,6 +7,7 @@
 #include "functionObject.H"
 #include "fvCFD.H"
 #include "labelIOList.H"
+#include "amrPropertyTools.H"
 #include "rcSeed.H"
 #include "surfaceInterpolate.H"
 #include "syncTools.H"
@@ -19,18 +20,9 @@ extern Time *timePtr;
 // invariants AMR and load balancing must keep. Set RC_PARAMS
 // (e.g. "max_success=300") to tune; a failure prints the shrunk scenario.
 
-#define RC_ASSERT_MSG(cond, msg)                                               \
-  do {                                                                         \
-    if (!(cond))                                                               \
-      RC_FAIL(msg);                                                            \
-  } while (false)
-
 namespace {
 
-// Refinement box, as fractions of the mesh bounding box; empty if x0 > x1
-struct Box {
-  scalar x0, x1, y0, y1, z0, z1;
-};
+using namespace amrPropertyTools;
 
 struct Scenario {
   std::string route; // adaptiveFvMesh or the loadBalancedAMR function object
@@ -38,60 +30,13 @@ struct Scenario {
   int nPatchesBuffers;
   std::string refiner;
   std::string balance;
+  std::string method;
+  scalar allowableImbalance;
+  int minCellsPerProc;
   int maxRef;
   int nBuffer;
   std::vector<Box> steps;
 };
-
-std::ostream &operator<<(std::ostream &os, const Box &b) {
-  return os << "[" << b.x0 << "," << b.x1 << "]x[" << b.y0 << "," << b.y1
-            << "]x[" << b.z0 << "," << b.z1 << "]";
-}
-
-rc::Gen<scalar> frac() {
-  return rc::gen::map(rc::gen::inRange(0, 21),
-                      [](int i) { return scalar(i) / 20; });
-}
-
-rc::Gen<Box> genBox() {
-  return rc::gen::apply(
-      [](scalar a, scalar b, scalar c, scalar d, scalar e, scalar f) {
-        return Box{min(a, b), max(a, b), min(c, d),
-                   max(c, d), min(e, f), max(e, f)};
-      },
-      frac(), frac(), frac(), frac(), frac(), frac());
-}
-
-void setMarker(const fvMesh &mesh, volScalarField &test, const Box &fb) {
-  const boundBox bb = mesh.bounds();
-  const vector s = bb.span();
-  const point lo(bb.min().x() + fb.x0 * s.x(), bb.min().y() + fb.y0 * s.y(),
-                 bb.min().z() + fb.z0 * s.z());
-  const point hi(bb.min().x() + fb.x1 * s.x(), bb.min().y() + fb.y1 * s.y(),
-                 bb.min().z() + fb.z1 * s.z());
-  const bool is2D = mesh.nSolutionD() == 2;
-  // Every processor builds the cell centres: that exchanges processor data,
-  // and a processor may hold no cells
-  const volVectorField &C = mesh.C();
-  forAll(test, ci) {
-    const point &c = C[ci];
-    const bool in = c.x() >= lo.x() && c.x() <= hi.x() && c.y() >= lo.y() &&
-                    c.y() <= hi.y() &&
-                    (is2D || (c.z() >= lo.z() && c.z() <= hi.z()));
-    test[ci] = in ? 1 : 0;
-  }
-  test.correctBoundaryConditions();
-}
-
-// Areas of the patches all processors share; processor patches come last
-scalarField patchAreas(const fvMesh &mesh) {
-  const label nGlobal = mesh.boundaryMesh().nNonProcessor();
-  scalarField a(nGlobal, 0);
-  for (label pi = 0; pi < nGlobal; pi++) {
-    a[pi] = gSum(mag(mesh.boundary()[pi].Sf()));
-  }
-  return a;
-}
 
 void checkLevelJumps(const fvMesh &mesh, const bool edgeCheck,
                      const std::string &where) {
@@ -185,29 +130,11 @@ void checkRefinementData(const fvMesh &mesh,
 void checkInvariants(const fvMesh &mesh, const scalar V0,
                      const scalarField &A0, const volVectorField &U,
                      const surfaceScalarField &phi, const volScalarField &uni,
+                     const surfaceScalarField &sUni,
                      const volScalarField &g, const scalar G0,
                      const bool edgeCheck, const std::string &where) {
-  const scalar V = gSum(mesh.V());
-  RC_ASSERT_MSG(mag(V - V0) <= 1e-10 * V0,
-                where + ": total volume changed " + std::to_string(V0) +
-                    " -> " + std::to_string(V));
-
-  const scalarField A(patchAreas(mesh));
-  forAll(A, pi) {
-    RC_ASSERT_MSG(mag(A[pi] - A0[pi]) <= 1e-10 * (A0[pi] + SMALL),
-                  where + ": area of patch " + mesh.boundary()[pi].name() +
-                      " changed " + std::to_string(A0[pi]) + " -> " +
-                      std::to_string(A[pi]));
-  }
-
+  checkGeometry(mesh, V0, A0, where);
   checkLevelJumps(mesh, edgeCheck, where);
-
-  RC_ASSERT_MSG(!mesh.checkClosedCells(false), where + ": open cells");
-  RC_ASSERT_MSG(!mesh.checkFaceAreas(false), where + ": zero-area faces");
-  RC_ASSERT_MSG(!mesh.checkCellVolumes(false), where + ": bad cell volumes");
-  RC_ASSERT_MSG(!mesh.checkFacePyramids(false), where + ": bad face pyramids");
-  RC_ASSERT_MSG(!mesh.checkUpperTriangular(false),
-                where + ": faces not upper-triangular");
 
   const surfaceScalarField phiU(fvc::interpolate(U) & mesh.Sf());
   scalar maxFluxErr = 0;
@@ -231,6 +158,16 @@ void checkInvariants(const fvMesh &mesh, const scalar V0,
                 where + ": uniform field not preserved, max err " +
                     std::to_string(maxUniErr));
 
+  // A uniform non-oriented surface field must stay uniform on internal faces
+  scalar maxSUniErr = 0;
+  for (label fi = 0; fi < mesh.nInternalFaces(); fi++) {
+    maxSUniErr = max(maxSUniErr, mag(sUni[fi] - 3.0));
+  }
+  reduce(maxSUniErr, maxOp<scalar>());
+  RC_ASSERT_MSG(maxSUniErr < 1e-12,
+                where + ": uniform surface field not preserved, max err " +
+                    std::to_string(maxSUniErr));
+
   const scalar G = gSum(g.primitiveField() * mesh.V());
   RC_ASSERT_MSG(mag(G - G0) <= 1e-9 * mag(G0),
                 where + ": integral of mapped field changed " +
@@ -253,7 +190,12 @@ void runScenario(const Scenario &sc) {
       std::to_string(sc.nBuffer) +
       "; maxRefinement " + std::to_string(sc.maxRef) +
       "; correctFluxes ((phi U)); dumpLevel false; protectedPatches (" + prot +
-      "); nPatchesBuffers " + std::to_string(sc.nPatchesBuffers) + ";";
+      "); nPatchesBuffers " + std::to_string(sc.nPatchesBuffers) +
+      "; method " + sc.method +
+      // A method given here drops its coefficients from decomposeParDict
+      (sc.method == "scotch" ? std::string() : std::string("; n (2 2 1)")) +
+      "; allowableImbalance " + std::to_string(sc.allowableImbalance) +
+      "; minCellsPerProc " + std::to_string(sc.minCellsPerProc) + ";";
   const bool fo = sc.route == "functionObject";
   IStringStream is(std::string("dynamicFvMesh ") +
                    (fo ? "staticFvMesh; " : "adaptiveFvMesh; ") + amrDict);
@@ -288,6 +230,9 @@ void runScenario(const Scenario &sc) {
                    mesh, dimensionedScalar("zero", dimless, 0.0));
   g.primitiveFieldRef() = mesh.C().primitiveField().component(vector::X) + 0.5;
   g.correctBoundaryConditions();
+  surfaceScalarField sUni(IOobject("sUni", runTime.timeName(), mesh,
+                                   IOobject::NO_READ, IOobject::NO_WRITE, true),
+                          mesh, dimensionedScalar("three", dimless, 3.0));
 
   const label nCells0 = returnReduce(mesh.nCells(), sumOp<label>());
   const scalar V0 = gSum(mesh.V());
@@ -315,7 +260,7 @@ void runScenario(const Scenario &sc) {
       RC_FAIL(where + ": FatalError " + std::string(e.message()));
     }
     checkRefinementData(mesh, sc.protectedPatches, where);
-    checkInvariants(mesh, V0, A0, U, phi, uni, g, G0, edgeCheck, where);
+    checkInvariants(mesh, V0, A0, U, phi, uni, sUni, g, G0, edgeCheck, where);
   };
 
   for (size_t i = 0; i < sc.steps.size(); i++) {
@@ -340,6 +285,7 @@ void runScenario(const Scenario &sc) {
 TEST_CASE("AMR invariants hold under random refine/unrefine sequences",
           "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
   FatalError.throwExceptions();
+  FatalIOError.throwExceptions();
   shareRcSeed();
   const word caseName = timePtr->caseName();
   const bool polyCase = caseName.find("poly") != string::npos;
@@ -361,11 +307,15 @@ TEST_CASE("AMR invariants hold under random refine/unrefine sequences",
     sc.balance = Pstream::parRun()
                      ? *rc::gen::element<std::string>("no", "yes")
                      : std::string("no");
+    sc.method = *rc::gen::element<std::string>("hierarchical", "scotch",
+                                                "simple");
+    sc.allowableImbalance = *rc::gen::element(0.0, 0.05, 0.2, 1.0);
+    sc.minCellsPerProc = *rc::gen::inRange(0, 50);
     sc.maxRef = *rc::gen::inRange(1, 5);
     sc.nBuffer = *rc::gen::inRange(0, 3);
     sc.steps = *rc::gen::container<std::vector<Box>>(*rc::gen::inRange(1, 9),
                                                      genBox());
-    RC_TAG(sc.route, sc.refiner, sc.balance, sc.maxRef);
+    RC_TAG(sc.route, sc.refiner, sc.balance, sc.method, sc.maxRef);
     runScenario(sc);
   });
 }
