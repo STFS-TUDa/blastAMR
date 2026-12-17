@@ -454,23 +454,20 @@ bool Foam::cpuLoadPolicy::canBalance()
 
 Foam::scalarField Foam::cpuLoadPolicy::cellWeights() {
     scalar totalLoad = returnReduce(myLoad_, sumOp<scalar>());
-    scalar idealLoad = totalLoad / scalar(Pstream::nProcs());
+    label totalCells = returnReduce(mesh_.nCells(), sumOp<label>());
 
     // Protect against division by zero
-    if (idealLoad < SMALL || myLoad_ < SMALL)
+    if (totalLoad < SMALL || myLoad_ < SMALL || mesh_.nCells() == 0)
     {
         return scalarField(mesh_.nCells(), 1.0);
     }
 
-    scalar imbalance = mag(myLoad_ - idealLoad) / idealLoad;
+    // Cost of a cell here relative to the average cost of a cell, so that the
+    // decomposition moves cells away from processors with expensive cells
+    scalar cellCost = myLoad_/scalar(mesh_.nCells());
+    scalar avgCellCost = totalLoad/scalar(totalCells);
 
-    // Protect against division by zero when inverting imbalance
-    if (myLoad_ > idealLoad && imbalance > SMALL)
-    {
-        imbalance = 1.0/imbalance;
-    }
-
-    return scalarField(mesh_.nCells(), imbalance > SMALL ? imbalance : 1.0);
+    return scalarField(mesh_.nCells(), cellCost/avgCellCost);
 }
 
 bool Foam::cpuLoadPolicy::willBeBeneficial
