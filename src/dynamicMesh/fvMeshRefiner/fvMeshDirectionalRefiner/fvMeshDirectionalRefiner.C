@@ -32,6 +32,8 @@ License
 //#include "RefineBalanceMeshObject.H"
 #include "newRefinementIterator.H"
 #include "hexRef.H"
+#include "hexMatcher.H"
+#include "faceIOList.H"
 #include "addToRunTimeSelectionTable.H"
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
@@ -295,6 +297,112 @@ Foam::fvMeshDirectionalRefiner::refine(const labelList& origCellsToRefine)
 }
 
 
+void Foam::fvMeshDirectionalRefiner::checkParallelSupport() const
+{
+    if (!Pstream::parRun())
+    {
+        return;
+    }
+
+    label nNonHex = 0;
+    if (returnReduce(max(cellLevel_), maxOp<label>()) == 0)
+    {
+        hexMatcher hex;
+        for (label celli = 0; celli < mesh_.nCells(); celli++)
+        {
+            if (!hex.isA(mesh_, celli))
+            {
+                nNonHex++;
+            }
+        }
+    }
+    else
+    {
+        // Refinement leaves hexes with split faces: check the mesh the run
+        // started from, where a hex is six quads on eight points
+        auto io = [&](const word& name)
+        {
+            return IOobject
+            (
+                name,
+                mesh_.time().constant(),
+                mesh_.dbDir()/polyMesh::meshSubDir,
+                mesh_.time(),
+                IOobject::MUST_READ,
+                IOobject::NO_WRITE,
+                IOobject::NO_REGISTER
+            );
+        };
+        const faceCompactIOList faces(io("faces"));
+        const labelIOList owner(io("owner"));
+        const labelIOList neighbour(io("neighbour"));
+
+        const label nCells =
+            max(max(owner), neighbour.empty() ? -1 : max(neighbour)) + 1;
+        labelList nFaces(nCells, 0);
+        List<labelHashSet> cellPoints(nCells);
+        labelList nQuads(nCells, 0);
+        forAll(faces, facei)
+        {
+            const bool quad = faces[facei].size() == 4;
+            for
+            (
+                const label celli
+              : {owner[facei], facei < neighbour.size() ? neighbour[facei] : -1}
+            )
+            {
+                if (celli < 0)
+                {
+                    continue;
+                }
+                nFaces[celli]++;
+                nQuads[celli] += quad;
+                cellPoints[celli].insert(faces[facei]);
+            }
+        }
+        forAll(nFaces, celli)
+        {
+            if
+            (
+                nFaces[celli] != 6
+             || nQuads[celli] != 6
+             || cellPoints[celli].size() != 8
+            )
+            {
+                nNonHex++;
+            }
+        }
+    }
+
+    reduce(nNonHex, sumOp<label>());
+    if (nNonHex)
+    {
+        FatalErrorInFunction
+            << "directionalRefiner runs in parallel on hex meshes only: "
+            << nNonHex << " cells of the initial mesh are not hexes"
+            << exit(FatalError);
+    }
+}
+
+
+void Foam::fvMeshDirectionalRefiner::updatePointLevel()
+{
+    pointLevel_.resize(mesh_.nPoints());
+    forAll(pointLevel_, pointi)
+    {
+        label newPointLevel = 0;
+        for (const label celli : mesh_.pointCells()[pointi])
+        {
+            newPointLevel = max(newPointLevel, cellLevel_[celli]);
+        }
+        pointLevel_[pointi] = newPointLevel;
+    }
+
+    cellLevel_.instance() = mesh_.facesInstance();
+    pointLevel_.instance() = mesh_.facesInstance();
+}
+
+
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
 Foam::fvMeshDirectionalRefiner::fvMeshDirectionalRefiner(fvMesh& mesh)
@@ -309,8 +417,8 @@ Foam::fvMeshDirectionalRefiner::fvMeshDirectionalRefiner(fvMesh& mesh)
             mesh_.facesInstance(),
             polyMesh::meshSubDir,
             mesh_,
-             IOobject::READ_IF_PRESENT,
-            IOobject::NO_WRITE
+            IOobject::READ_IF_PRESENT,
+            IOobject::AUTO_WRITE
         ),
         labelList(mesh.nCells(), 0)
     ),
@@ -324,7 +432,7 @@ Foam::fvMeshDirectionalRefiner::fvMeshDirectionalRefiner(fvMesh& mesh)
             polyMesh::meshSubDir,
             mesh_,
             IOobject::READ_IF_PRESENT,
-            IOobject::NO_WRITE
+            IOobject::AUTO_WRITE
         ),
         labelList(mesh.nPoints(), 0)
     ),
@@ -344,6 +452,8 @@ Foam::fvMeshDirectionalRefiner::fvMeshDirectionalRefiner(fvMesh& mesh)
             break;
         }
     }
+
+    checkParallelSupport();
 }
 
 
@@ -366,7 +476,7 @@ Foam::fvMeshDirectionalRefiner::fvMeshDirectionalRefiner
             polyMesh::meshSubDir,
             mesh_,
             read ? IOobject::READ_IF_PRESENT : IOobject::NO_READ,
-            IOobject::NO_WRITE
+            IOobject::AUTO_WRITE
         ),
         labelList(mesh.nCells(), 0)
     ),
@@ -380,7 +490,7 @@ Foam::fvMeshDirectionalRefiner::fvMeshDirectionalRefiner
             polyMesh::meshSubDir,
             mesh_,
             read ? IOobject::READ_IF_PRESENT : IOobject::NO_READ,
-            IOobject::NO_WRITE
+            IOobject::AUTO_WRITE
         ),
         labelList(mesh.nPoints(), 0)
     ),
@@ -400,6 +510,8 @@ Foam::fvMeshDirectionalRefiner::fvMeshDirectionalRefiner
             break;
         }
     }
+
+    checkParallelSupport();
 
     // Read static part of dictionary
     readDict(dict);
@@ -526,19 +638,7 @@ bool Foam::fvMeshDirectionalRefiner::refine
                     }
                 }
 
-                pointLevel_.resize(mesh_.nPoints(), 0);
-                forAll(pointLevel_, pointi)
-                {
-                    const labelList& pCells = mesh_.pointCells()[pointi];
-
-                    label newPointLevel = 0;
-                    forAll(pCells, ci)
-                    {
-                        newPointLevel =
-                            max(newPointLevel, cellLevel_[pCells[ci]]);
-                    }
-                    pointLevel_[pointi] = newPointLevel;
-                }
+                updatePointLevel();
 
                 hasChanged = true;
                 Info<< "Refined from " << nOldCells << " cells to "
@@ -569,7 +669,9 @@ bool Foam::fvMeshDirectionalRefiner::refine
 void Foam::fvMeshDirectionalRefiner::updateMesh(const mapPolyMesh& map)
 {
     fvMeshRefiner::updateMesh(map);
-    if (!isRefining_)
+
+    // Levels are moved by distribute when balancing
+    if (!isRefining_ && !isBalancing_)
     {
         const labelList& reverseCellMap = map.reverseCellMap();
 
@@ -613,6 +715,7 @@ void Foam::fvMeshDirectionalRefiner::updateMesh(const mapPolyMesh& map)
             }
             cellLevel_.transfer(newCellLevel);
         }
+        updatePointLevel();
     }
 }
 
@@ -620,7 +723,8 @@ void Foam::fvMeshDirectionalRefiner::updateMesh(const mapPolyMesh& map)
 void Foam::fvMeshDirectionalRefiner::distribute(const mapDistributePolyMesh& map)
 {
     fvMeshRefiner::distribute(map);
-    map.cellMap().distribute(cellLevel_);
+    map.distributeCellData(cellLevel_);
+    updatePointLevel();
 }
 
 

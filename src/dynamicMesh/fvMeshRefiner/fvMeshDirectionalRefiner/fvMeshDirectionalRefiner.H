@@ -106,6 +106,14 @@ private:
 
     // Private Member Functions
 
+        //- Stop in parallel on meshes that started with cells other than
+        //  hexes: their cuts do not match across processor faces
+        void checkParallelSupport() const;
+
+        //- Point levels from the cell levels, with the levels moved to
+        //  the instance of the current mesh
+        void updatePointLevel();
+
         //- Add new cells from map to overall list (addedCells_).
         void addCells
         (
