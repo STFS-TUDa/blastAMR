@@ -101,9 +101,6 @@ protected:
         //- Number of cell layers to protect on boundary patches
         label nPatchesBuffers_;
 
-        //- Number of buffer cells in refinement
-        const label nBufferCells_;
-
         //- Max requested refinement level
         const label maxRefinementLevel_;
 
@@ -186,11 +183,12 @@ public:
         //- Update
         virtual void update(const bool scale = true) = 0;
 
-        //- protect requested patches
-        label protectPatches();
+        //- protect requested patches, wide enough for refinement buffers of
+        //  nRefinementBufferLayers cells
+        label protectPatches(const label nRefinementBufferLayers);
 
-        //- Extend a list of marked cells through faces
-        void extendMarkedCellsAcrossFaces
+        //- Extend a list of marked cells through points
+        void extendMarkedCellsAcrossPoints
         (
             boolList& markedCell
         ) const;

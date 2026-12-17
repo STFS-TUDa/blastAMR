@@ -205,7 +205,9 @@ bool Foam::amrCore::refine()
     error_->error().correctBoundaryConditions();
 
     // Protect patches from refinement
-    label nProtected = error_->protectPatches();
+    // The refiner may use more buffer layers than requested (2D)
+    label nProtected =
+        error_->protectPatches(refiner_->nRefinementBufferLayers());
     Info<< "Protecting " << returnReduce(nProtected, sumOp<label>())
         << " cells next to requested boundary patches." << endl;
 

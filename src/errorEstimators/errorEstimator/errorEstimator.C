@@ -144,14 +144,6 @@ Foam::errorEstimator::errorEstimator
     curTimeIndex_(-1),
     protectedPatches_(dict.lookupOrDefault("protectedPatches", wordList{})),
     nPatchesBuffers_(dict.lookupOrDefault("nPatchesBuffers", 1)),
-    nBufferCells_
-    (
-        max
-        (
-            dict.lookupOrDefault("nBufferLayers", 1),
-            dict.lookupOrDefault("nRefinementBufferLayers", 1)
-        )
-    ),
     maxRefinementLevel_(dict.lookupOrDefault("maxRefinement", 1))
 {}
 
@@ -329,7 +321,10 @@ bool Foam::errorEstimator::writeData(Ostream&) const
     return true;
 }
 
-Foam::label Foam::errorEstimator::protectPatches()
+Foam::label Foam::errorEstimator::protectPatches
+(
+    const label nRefinementBufferLayers
+)
 {
     if (protectedPatches_.size() == 0)
     {
@@ -346,19 +341,30 @@ Foam::label Foam::errorEstimator::protectPatches()
             protectedCells[celli] = true;
         }
     }
-    // Extend selected cells by nPatchesBuffers_ layers
-    for(label i=0; i<nPatchesBuffers_+(maxRefinementLevel_-1)*nBufferCells_; i++)
+    // Extend selected cells so that nPatchesBuffers_ layers stay unrefined:
+    // refinement buffers reach nRefinementBufferLayers into the protected
+    // cells, and each level beyond the first makes the refiners' consistency
+    // refine one more layer of cells sharing a point with refined ones
+    for
+    (
+        label i=0;
+        i<nPatchesBuffers_+nRefinementBufferLayers+maxRefinementLevel_-2;
+        i++
+    )
     //for(label i=0; i<nPatchesBuffers_; i++)
     {
-        extendMarkedCellsAcrossFaces(protectedCells);
+        extendMarkedCellsAcrossPoints(protectedCells);
     }
 
+    // Protected cells are never asked for refinement, and are asked for
+    // unrefinement so that cells the refinement buffer layers refined in there
+    // coarsen again (not below the base mesh level, the refiners ensure that)
     label nProtectedCells = 0;
     forAll(protectedCells, celli)
     {
         if (protectedCells[celli])
         {
-            error_[celli] = 0.0;
+            error_[celli] = -1.0;
             nProtectedCells++;
         }
     }
@@ -367,61 +373,37 @@ Foam::label Foam::errorEstimator::protectPatches()
     return nProtectedCells;
 }
 
-void Foam::errorEstimator::extendMarkedCellsAcrossFaces
+void Foam::errorEstimator::extendMarkedCellsAcrossPoints
 (
     boolList& markedCell
 ) const
 {
-    boolList markedFace(mesh_.nFaces(), false);
+    boolList markedPoint(mesh_.nPoints(), false);
 
-    // Get mesh cells
-    const cellList& meshCells = mesh_.cells();
-
-    // Loop through all cells
-    forAll (markedCell, cellI)
+    const labelListList& cellPoints = mesh_.cellPoints();
+    forAll(markedCell, celli)
     {
-        if (markedCell[cellI])
+        if (markedCell[celli])
         {
-            // This cell is marked, get its faces
-            const cell& cFaces = meshCells[cellI];
-            forAll (cFaces, i)
+            for (const label pointi : cellPoints[celli])
             {
-                markedFace[cFaces[i]] = true;
+                markedPoint[pointi] = true;
             }
         }
     }
 
-    // Snyc the face list across processor boundaries
-    syncTools::syncFaceList(mesh_, markedFace, orEqOp<bool>());
+    // Sync the point list across processor boundaries
+    syncTools::syncPointList(mesh_, markedPoint, orEqOp<bool>(), false);
 
-    // Get necessary mesh data
-    const label nInternalFaces = mesh_.nInternalFaces();
-    const labelList& owner = mesh_.faceOwner();
-    const labelList& neighbour = mesh_.faceNeighbour();
-
-    // Internal faces
-    for (label faceI = 0; faceI < nInternalFaces; ++faceI)
+    const labelListList& pointCells = mesh_.pointCells();
+    forAll(markedPoint, pointi)
     {
-        if (markedFace[faceI])
+        if (markedPoint[pointi])
         {
-            // Face is marked, mark both owner and neighbour
-            const label& own = owner[faceI];
-            const label& nei = neighbour[faceI];
-            // Mark owner and neighbour cells
-            markedCell[own] = true;
-            markedCell[nei] = true;
-        }
-    }
-
-    // Boundary faces
-    for (label faceI = nInternalFaces; faceI < mesh_.nFaces(); ++faceI)
-    {
-        if (markedFace[faceI])
-        {
-            // Face is marked, mark owner
-            const label& own = owner[faceI];
-            // Mark owner
-            markedCell[own] = true;
+            for (const label celli : pointCells[pointi])
+            {
+                markedCell[celli] = true;
+            }
         }
     }
 }

@@ -335,40 +335,41 @@ void Foam::fvMeshPolyRefiner::readDict(const dictionary& dict)
     fvMeshRefiner::readDict(dict);
 
     // Check whether the number of Refinement buffer layers is smaller than
-    // 3 for 2D cases
+    // 3 for 2D cases. Called on every refinement: warn once, raise always
     static bool hasWarnedRefine = false;
-    if
-    (
-        nRefinementBufferLayers_ < 3
-     && !hasWarnedRefine
-     && mesh_.nGeometricD() == 2
-    )
+    if (nRefinementBufferLayers_ < 3 && mesh_.nGeometricD() == 2)
     {
-        hasWarnedRefine = true;
-        WarningInFunction
-            << "Using " << nRefinementBufferLayers_
-            << " refinement buffer layers" << nl
-            << "Make sure that the number of refinement buffer layers is "
-            << "at least 3 in order to avoid problems with edge level "
-            << "in 2 dimensional cases"
-            << endl;
+        if (!hasWarnedRefine)
+        {
+            hasWarnedRefine = true;
+            WarningInFunction
+                << "Using " << nRefinementBufferLayers_
+                << " refinement buffer layers" << nl
+                << "Make sure that the number of refinement buffer layers is "
+                << "at least 3 in order to avoid problems with edge level "
+                << "in 2 dimensional cases"
+                << endl;
+        }
         nRefinementBufferLayers_ = 3;
     }
 
     // Check whether the number of unrefinement buffer layers is smaller than
     // number of refinement buffer layers + 2
     static bool hasWarnedUnrefine = false;
-    if (nUnrefinementBufferLayers_ < 2 && !hasWarnedUnrefine)
+    if (nUnrefinementBufferLayers_ < 2)
     {
-        hasWarnedUnrefine = true;
-        WarningInFunction
-            << "Using " << nUnrefinementBufferLayers_
-            << " unrefinement buffer layers" << nl
-            << "Make sure that the number of unrefinement buffer layers is "
-            << "at least 2 in order to avoid problems with edge level "
-            << "inconsistency when refinement and unrefinement are performed in "
-            << "same iteration."
-            << endl;
+        if (!hasWarnedUnrefine)
+        {
+            hasWarnedUnrefine = true;
+            WarningInFunction
+                << "Using " << nUnrefinementBufferLayers_
+                << " unrefinement buffer layers" << nl
+                << "Make sure that the number of unrefinement buffer layers "
+                << "is at least 2 in order to avoid problems with edge level "
+                << "inconsistency when refinement and unrefinement are "
+                << "performed in same iteration."
+                << endl;
+        }
         nUnrefinementBufferLayers_ = 2;
     }
 }
