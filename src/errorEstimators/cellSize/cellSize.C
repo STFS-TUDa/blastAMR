@@ -158,6 +158,10 @@ void Foam::errorEstimators::cellSize::computeDx() {
     else if (sizeType_ == CMPT)
     {
         const vectorField& dX = meshSizeObject::New(mesh_).dX();
+
+        // Combined with max over the components: unrefine only if all are
+        // too small, refine if any is too large
+        this->error_.internalFieldRef() = cmpts_.size() ? -1.0 : 0.0;
         forAll(cmpts_, i)
         {
             label cmpti = cmpts_[i];

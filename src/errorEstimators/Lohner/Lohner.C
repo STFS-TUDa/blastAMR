@@ -66,6 +66,24 @@ Foam::errorEstimators::Lohner::~Lohner()
 {}
 
 
+// * * * * * * * * * * * * * Private Member Functions  * * * * * * * * * * * //
+
+Foam::scalar Foam::errorEstimators::Lohner::indicator
+(
+    const scalar xo,
+    const scalar xf,
+    const scalar xn
+) const
+{
+    const scalar den =
+        mag(xn - xf) + mag(xf - xo)
+      + epsilon_*(mag(xn) + 2.0*mag(xf) + mag(xo));
+
+    // Zero where the field is zero around the face
+    return den > VSMALL ? sqrt(mag(xn - 2.0*xf + xo)/den) : 0.0;
+}
+
+
 // * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
 
 void Foam::errorEstimators::Lohner::update(const bool scale)
@@ -92,20 +110,7 @@ void Foam::errorEstimators::Lohner::update(const bool scale)
         label nei = neighbour[facei];
 
         scalar eT =
-            sqrt
-            (
-                mag(x[nei] - 2.0*xf[facei] + x[own])
-               /(
-                    mag(x[nei] - xf[facei])
-                  + mag(xf[facei] - x[own])
-                  + epsilon_
-                   *(
-                        mag(x[nei])
-                      + 2.0*mag(xf[facei])
-                      + mag(x[own])
-                    )
-                )
-            );
+            indicator(x[own], xf[facei], x[nei]);
         error_[own] = Foam::max(error_[own], eT);
         error_[nei] = Foam::max(error_[nei], eT);
     }
@@ -125,28 +130,11 @@ void Foam::errorEstimators::Lohner::update(const bool scale)
             (
                 x.boundaryField()[patchi].patchNeighbourField()
             );
-            scalarField xbf
-            (
-                x.boundaryField()[patchi]
-            );
+            const scalarField& xbf = xf.boundaryField()[patchi];
 
             forAll(faceCells, facei)
             {
-               scalar eT =
-                    sqrt
-                    (
-                        mag(xn[facei] - 2.0*xbf[facei] + xp[facei])
-                       /(
-                            mag(xn[facei] - xbf[facei])
-                          + mag(xbf[facei] - xp[facei])
-                          + epsilon_
-                           *(
-                                mag(xn[facei])
-                              + 2.0*mag(xbf[facei])
-                              + mag(xp[facei])
-                            )
-                        )
-                    );
+               scalar eT = indicator(xp[facei], xbf[facei], xn[facei]);
                 error_[faceCells[facei]] =
                     Foam::max(error_[faceCells[facei]], eT);
             }

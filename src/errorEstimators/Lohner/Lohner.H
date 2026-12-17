@@ -69,6 +69,18 @@ class Lohner
         const scalar epsilon_;
 
 
+// Private Member Functions
+
+        //- Second-derivative indicator from the owner, face and neighbour
+        //  values
+        scalar indicator
+        (
+            const scalar xo,
+            const scalar xf,
+            const scalar xn
+        ) const;
+
+
 public:
 
     //- Runtime type information

@@ -27,6 +27,7 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "gradientRange.H"
+#include "meshSizeObject.H"
 #include "fvcGrad.H"
 #include "addToRunTimeSelectionTable.H"
 
@@ -106,6 +107,21 @@ void gradientEstimator::update(const bool scale)
     upperRefine_ =  GREAT;
     lowerUnrefine_ = minGrad + unrefineThreshold*(maxGrad-minGrad);
     upperUnrefine_ =  GREAT;
+
+    // Where the gradient vanishes, as on a uniform field or across a step a
+    // limited gradient flattens, its range is rounding noise: refine nothing.
+    // Noise: no cell changes the field by more than 1e3*SMALL of its magnitude
+    const scalar maxCellChange =
+        gMax(error_.primitiveField()*meshSizeObject::New(mesh_).dx());
+    if
+    (
+        maxCellChange
+     <= 1e3*SMALL*max(gMax(mag(vf.primitiveField())), VSMALL)
+    )
+    {
+        lowerRefine_ = GREAT;
+        lowerUnrefine_ = GREAT;
+    }
     if (scale) normalize(error_);
 }
 

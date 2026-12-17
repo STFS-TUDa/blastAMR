@@ -123,7 +123,7 @@ void Foam::errorEstimators::delta::update(const bool scale)
 
             forAll(faceCells, facei)
             {
-                scalar eT = mag(fp[facei] - fn[facei]);
+                scalar eT = min(mag(fp[facei] - fn[facei]), 0.5);
                 error_[faceCells[facei]]=
                     max(error_[faceCells[facei]], eT);
             }
