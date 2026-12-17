@@ -136,7 +136,17 @@ void Foam::newCellCuts::syncProc()
 
     syncTools::syncPointList(mesh(), pointIsCut_, orEqOp<bool>(), false);
     syncTools::syncEdgeList(mesh(), edgeIsCut_, orEqOp<bool>(), false);
-    syncTools::syncEdgeList(mesh(), edgeWeight_, maxEqOp<scalar>(), -GREAT);
+    // Weights run from the edge start: flip them where a coupled edge runs
+    // the other way
+    syncTools::syncEdgeList
+    (
+        mesh(),
+        edgeWeight_,
+        maxEqOp<scalar>(),
+        scalar(-GREAT),
+        mapDistribute::transform(),
+        [](const scalar w) { return w > -GREAT ? 1 - w : w; }
+    );
 
     {
         const label nBnd = mesh().nFaces()-mesh().nInternalFaces();
@@ -242,7 +252,7 @@ void Foam::newCellCuts::syncProc()
                             else
                             {
                                 label oppFp = relCut[i]-1;
-                                label fp = f.size()-1-oppFp;
+                                label fp = (f.size()-oppFp) % f.size();
                                 absoluteCut[i] = vertToEVert(f[fp]);
                             }
                         }
