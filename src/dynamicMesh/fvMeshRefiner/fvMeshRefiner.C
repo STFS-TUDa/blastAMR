@@ -694,9 +694,10 @@ void Foam::fvMeshRefiner::updateMesh(const mapPolyMesh& mpm)
     //
     // Cloud remapping is handled by:
     // - adaptiveFvMesh route: adaptiveFvMesh::updateMesh calls amrCore_.updateMesh
-    //   BEFORE fvMesh::updateMesh, which correctly sequences the operations
-    // - loadBalancedAMR route: amrCore::refine() calls autoMapClouds AFTER
-    //   the refiner finishes and mesh_.updateMesh has completed
+    //   once fvMesh::updateMesh has mapped the fields
+    // - loadBalancedAMR route: its amrCoreUpdater mesh object calls
+    //   amrCore::updateMesh and autoMapClouds once fvMesh::updateMesh has
+    //   mapped the fields
 }
 
 

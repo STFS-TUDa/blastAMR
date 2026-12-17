@@ -25,6 +25,7 @@ License
 
 #include "loadBalancedAMR.H"
 #include "addToRunTimeSelectionTable.H"
+#include "cloudSupport.H"
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
@@ -32,6 +33,7 @@ namespace Foam
 {
 namespace functionObjects
 {
+    defineTypeNameAndDebug(amrCoreUpdater, 0);
     defineTypeNameAndDebug(loadBalancedAMR, 0);
     addToRunTimeSelectionTable(functionObject, loadBalancedAMR, dictionary);
 }
@@ -66,6 +68,24 @@ Foam::dynamicFvMesh& Foam::functionObjects::loadBalancedAMR::validateDynamicMesh
 
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
+Foam::functionObjects::amrCoreUpdater::amrCoreUpdater
+(
+    const fvMesh& mesh,
+    amrCore& core
+)
+:
+    MeshObject<fvMesh, UpdateableMeshObject, amrCoreUpdater>(mesh),
+    amrCore_(core)
+{}
+
+
+void Foam::functionObjects::amrCoreUpdater::updateMesh(const mapPolyMesh& mpm)
+{
+    amrCore_.updateMesh(mpm);
+    cloudSupport::autoMapClouds(this->mesh(), mpm);
+}
+
+
 Foam::functionObjects::loadBalancedAMR::loadBalancedAMR
 (
     const word& name,
@@ -76,9 +96,25 @@ Foam::functionObjects::loadBalancedAMR::loadBalancedAMR
     fvMeshFunctionObject(name, runTime, dict),
     dynMesh_(validateDynamicMesh(mesh_)),
     amrCore_(dynMesh_),
-    currentTimeIndex_(-1)
+    currentTimeIndex_(-1),
+    meshName_(mesh_.name())
 {
     read(dict);
+    amrCoreUpdater::New(mesh_, amrCore_);
+}
+
+
+// * * * * * * * * * * * * * * * * Destructor  * * * * * * * * * * * * * * * //
+
+Foam::functionObjects::loadBalancedAMR::~loadBalancedAMR()
+{
+    // Solvers destroy the mesh, and its mesh objects, before Time and the
+    // function objects it owns
+    const fvMesh* meshPtr = time_.cfindObject<fvMesh>(meshName_);
+    if (meshPtr)
+    {
+        amrCoreUpdater::Delete(*meshPtr);
+    }
 }
 
 
@@ -136,6 +172,9 @@ bool Foam::functionObjects::loadBalancedAMR::execute()
     {
         if (amrCore_.balance())
         {
+            // fvMeshDistribute clears all mesh objects, the updater included
+            amrCoreUpdater::New(mesh_, amrCore_);
+
             Info<< name()
                 << ": Mesh redistributed across processors" << endl;
         }
