@@ -176,7 +176,7 @@ IStringStream collidingCloudPropsStream(const word& cloudName)
 TEST_CASE
 (
     "basicKinematicCloud particle conservation during load balancing",
-    "[cloud][kinematicCloud][loadBalance][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][kinematicCloud][loadBalance][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -191,7 +191,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
@@ -424,7 +424,7 @@ TEST_CASE
 TEST_CASE
 (
     "basicKinematicCollidingCloud particle conservation during load balancing",
-    "[cloud][collidingCloud][loadBalance][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][collidingCloud][loadBalance][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -439,7 +439,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
@@ -664,7 +664,7 @@ TEST_CASE
 TEST_CASE
 (
     "basicKinematicMPPICCloud particle conservation during load balancing",
-    "[cloud][mppicCloud][loadBalance][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][mppicCloud][loadBalance][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -679,7 +679,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
@@ -904,7 +904,7 @@ TEST_CASE
 TEST_CASE
 (
     "Multiple cloud types during load balancing",
-    "[cloud][multiType][loadBalance][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][multiType][loadBalance][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -919,7 +919,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
@@ -1157,7 +1157,7 @@ TEST_CASE
 TEST_CASE
 (
     "Particle cell indices updated after load balancing",
-    "[cloud][cellIndex][loadBalance][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][cellIndex][loadBalance][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -1172,7 +1172,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream

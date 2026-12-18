@@ -4,6 +4,7 @@
 #ifndef amrPropertyTools_H
 #define amrPropertyTools_H
 
+#include <sstream>
 #include <rapidcheck.h>
 
 #include <array>
@@ -84,8 +85,11 @@ inline void checkGeometry(const fvMesh &mesh, const scalar V0,
                           const scalarField &A0, const std::string &where) {
   const scalar V = gSum(mesh.V());
   RC_ASSERT_MSG(mag(V - V0) <= 1e-10 * V0,
-                where + ": total volume changed " + std::to_string(V0) +
-                    " -> " + std::to_string(V));
+                where + ": total volume changed by " + [&] {
+                  std::ostringstream os;
+                  os << mag(V - V0) / V0;
+                  return os.str();
+                }() + " relative");
   const scalarField A(patchAreas(mesh));
   forAll(A, pi) {
     RC_ASSERT_MSG(mag(A[pi] - A0[pi]) <= 1e-10 * (A0[pi] + SMALL),
@@ -93,7 +97,13 @@ inline void checkGeometry(const fvMesh &mesh, const scalar V0,
                       " changed " + std::to_string(A0[pi]) + " -> " +
                       std::to_string(A[pi]));
   }
-  RC_ASSERT_MSG(!mesh.checkClosedCells(false), where + ": open cells");
+  // High aspect ratio also fails checkClosedCells, and deep levels in a 2D
+  // slab reach it without anything being wrong
+  labelHashSet open, highAspect;
+  const bool notClosed = mesh.checkClosedCells(false, &open, &highAspect);
+  RC_ASSERT_MSG(!notClosed || (returnReduce(open.size(), sumOp<label>()) == 0 &&
+                               returnReduce(highAspect.size(), sumOp<label>()) > 0),
+                where + ": open cells");
   RC_ASSERT_MSG(!mesh.checkFaceAreas(false), where + ": zero-area faces");
   RC_ASSERT_MSG(!mesh.checkCellVolumes(false), where + ": bad cell volumes");
   RC_ASSERT_MSG(!mesh.checkFacePyramids(false), where + ": bad face pyramids");

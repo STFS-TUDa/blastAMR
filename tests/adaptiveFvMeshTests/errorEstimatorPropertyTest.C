@@ -150,6 +150,27 @@ Key key(const point &p) {
              std::llround(p.z() * 1e9));
 }
 
+// Decomposition reorders a cell's faces: the rounding of its centre can land
+// on the neighbouring key
+template <class Map> auto findNear(const Map &idx, const point &p) {
+  const Key k = key(p);
+  if (auto it = idx.find(k); it != idx.end()) {
+    return it;
+  }
+  for (int i = -1; i <= 1; ++i) {
+    for (int j = -1; j <= 1; ++j) {
+      for (int l = -1; l <= 1; ++l) {
+        auto it = idx.find(Key(std::get<0>(k) + i, std::get<1>(k) + j,
+                               std::get<2>(k) + l));
+        if (it != idx.end()) {
+          return it;
+        }
+      }
+    }
+  }
+  return idx.end();
+}
+
 // Largest difference to the undecomposed mesh (on the master), by cell
 // centre, beyond 1e-6 of the largest error there. Rounding gets an absolute
 // 1e-6 on top: Lohner's square root turns the rounding of a vanishing second
@@ -175,7 +196,7 @@ scalar mismatch(const fvMesh &mesh, const scalarField &err, fvMesh *serialMesh,
     forAll(sm.C(), ci) { idx[key(sm.C()[ci])] = ci; }
     forAll(allC, proci) {
       forAll(allC[proci], i) {
-        auto it = idx.find(key(allC[proci][i]));
+        auto it = findNear(idx, allC[proci][i]);
         if (it == idx.end()) {
           worst = GREAT;
           where = "unmatched cell centre";
@@ -205,7 +226,7 @@ const std::vector<std::string> estimatorTypes{
 } // namespace
 
 TEST_CASE("Error estimators give the same errors on a decomposed mesh",
-          "[hex2D][hex3D][poly2D][poly3D][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]") {
   FatalError.throwExceptions();
   FatalIOError.throwExceptions();
   shareRcSeed();
@@ -259,7 +280,7 @@ TEST_CASE("Error estimators give the same errors on a decomposed mesh",
 }
 
 TEST_CASE("Error estimators stay bounded and keep their invariances",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]") {
   FatalError.throwExceptions();
   FatalIOError.throwExceptions();
   shareRcSeed();
@@ -362,7 +383,7 @@ TEST_CASE("Error estimators stay bounded and keep their invariances",
 }
 
 TEST_CASE("cellSize in cmpt mode follows the size bounds",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]") {
   FatalError.throwExceptions();
   FatalIOError.throwExceptions();
   shareRcSeed();
@@ -397,8 +418,10 @@ TEST_CASE("cellSize in cmpt mode follows the size bounds",
       est->read(dict);
       timePtr->setTime(scalar(k + 1), k + 1);
       est->update();
-      const scalar expected = seq[k] == 0 ? -1 : seq[k] == 1 ? 0 : 1;
       forAll(dX, ci) {
+        // Cells of uneven meshes fall outside the band their kind targets
+        const scalar dx = dX[ci].x();
+        const scalar expected = dx < lo ? -1 : dx > hi ? 1 : 0;
         if (est->error()[ci] != expected) {
           nWrong++;
           what = "step " + std::to_string(k) + " expected " +
@@ -414,7 +437,7 @@ TEST_CASE("cellSize in cmpt mode follows the size bounds",
 }
 
 TEST_CASE("cellSize follows the size bounds in every size measure",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]") {
   FatalError.throwExceptions();
   FatalIOError.throwExceptions();
   shareRcSeed();
@@ -481,7 +504,7 @@ TEST_CASE("cellSize follows the size bounds in every size measure",
 }
 
 TEST_CASE("fieldValue flags the magnitude of any field type",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]") {
   FatalError.throwExceptions();
   FatalIOError.throwExceptions();
   shareRcSeed();

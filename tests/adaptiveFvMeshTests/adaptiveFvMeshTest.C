@@ -21,7 +21,7 @@ extern argList *argsPtr;
 
 TEST_CASE("Check refinement/unrefinement polyhedral AMR/LB functionality for "
           "adaptiveFvMesh",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel][!throws]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel][!throws]") {
   FatalError.throwExceptions();
   Time &runTime = *timePtr;
 
@@ -32,7 +32,7 @@ TEST_CASE("Check refinement/unrefinement polyhedral AMR/LB functionality for "
   // Tested variables' matrix
   word refiner = GENERATE("polyRefiner", "hexRefiner");
   if (refiner == "hexRefiner" &&
-      runTime.caseName().find("poly") != string::npos) {
+      runTime.caseName().find("hex") == string::npos) {
     REQUIRE(true);
     return;
   }
@@ -133,11 +133,17 @@ TEST_CASE("Check refinement/unrefinement polyhedral AMR/LB functionality for "
 
   newRefBoxNCells = returnReduce(newRefBoxCells.size(), sumOp<label>());
 
-  // Require that the new box gets refined to at least 4xmaxRefLx the original
-  // cell count This is an inaccurate check; but there is nothing we can do.
-  // In 2D a triangle splits into 3 cells only
+  // Every marked cell must have split: its children inherit the marker. The
+  // box itself is no measure, as children of cells that straddle it can
+  // have their centres outside. In 2D a triangle splits into 3 cells only
+  label nMarked = 0;
+  for (const scalar v : test.primitiveField()) {
+    nMarked += (v > 0.5);
+  }
+  reduce(nMarked, sumOp<label>());
   const label minSplit = mesh.nGeometricD() == 2 ? 3 : 4;
-  REQUIRE(newRefBoxNCells >= minSplit * origRefBoxNCells);
+  CAPTURE(nMarked, origRefBoxNCells);
+  REQUIRE(nMarked >= minSplit * origRefBoxNCells);
 
   label newBoxNCells = -1;
 
@@ -179,7 +185,7 @@ TEST_CASE("Check refinement/unrefinement polyhedral AMR/LB functionality for "
 }
 
 TEST_CASE("Check boundary protection for adaptiveFvMesh",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]") {
   FatalError.throwExceptions();
   Time &runTime = *timePtr;
 
@@ -191,7 +197,7 @@ TEST_CASE("Check boundary protection for adaptiveFvMesh",
   label nPatchesBuffers = GENERATE(1, 2);
 
   word caseName = runTime.caseName();
-  word patchName = caseName.contains("poly2D") ? "left" : "fixedWalls";
+  word patchName = caseName.contains("poly2D") || caseName.contains("tet2D") ? "left" : "fixedWalls";
 
   // Supported constant/dynamicMeshDict entries
   IStringStream is("dynamicFvMesh   adaptiveFvMesh;"
@@ -261,7 +267,7 @@ TEST_CASE("Check boundary protection for adaptiveFvMesh",
 }
 
 TEST_CASE("Check that topoChanging is reset in steps without a mesh change",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel][!throws]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel][!throws]") {
   FatalError.throwExceptions();
   Time &runTime = *timePtr;
 
@@ -271,7 +277,7 @@ TEST_CASE("Check that topoChanging is reset in steps without a mesh change",
   // Tested variables' matrix
   word refiner = GENERATE("polyRefiner", "hexRefiner");
   if (refiner == "hexRefiner" &&
-      runTime.caseName().find("poly") != string::npos) {
+      runTime.caseName().find("hex") == string::npos) {
     REQUIRE(true);
     return;
   }

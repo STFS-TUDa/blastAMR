@@ -313,7 +313,7 @@ IStringStream cellZoneInjectionCloudProps
 TEST_CASE
 (
     "ManualInjection model particle conservation during load balancing",
-    "[cloud][injection][manualInjection][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][injection][manualInjection][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -326,7 +326,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
@@ -586,7 +586,7 @@ TEST_CASE
 TEST_CASE
 (
     "PatchInjection model particle conservation during load balancing",
-    "[cloud][injection][patchInjection][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][injection][patchInjection][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -601,7 +601,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
@@ -840,7 +840,7 @@ TEST_CASE
 TEST_CASE
 (
     "ConeInjection model particle conservation during load balancing",
-    "[cloud][injection][coneInjection][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][injection][coneInjection][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -855,7 +855,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
@@ -1082,7 +1082,7 @@ TEST_CASE
 TEST_CASE
 (
     "CellZoneInjection model particle conservation during load balancing",
-    "[cloud][injection][cellZoneInjection][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][injection][cellZoneInjection][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     if (!Pstream::parRun())
@@ -1097,7 +1097,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use appropriate refiner for mesh type
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
 
     IStringStream dynamicMeshStream
