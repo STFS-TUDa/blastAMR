@@ -1954,6 +1954,59 @@ bool Foam::newCellCuts::conservativeValidLoop
 }
 
 
+void Foam::newCellCuts::dropCutsAlongEdges
+(
+    labelList& loop,
+    scalarField& loopWeights
+) const
+{
+    // A cut on an edge next to one of that edge's own end points runs the
+    // loop along part of the edge. The face part between that end point, the
+    // cut and the loop then touches no point off the loop, so meshCutter
+    // cannot tell which new cell it belongs to and may leave both open.
+    // Without the cut the loop follows the existing edge instead.
+    bool changed = true;
+    while (changed && loop.size() > 2)
+    {
+        changed = false;
+        forAll(loop, i)
+        {
+            const label cut = loop[i];
+            if (!isEdge(cut))
+            {
+                continue;
+            }
+            const edge& e = mesh().edges()[getEdge(cut)];
+            const label prev = loop[loop.rcIndex(i)];
+            const label next = loop[loop.fcIndex(i)];
+            if
+            (
+                (!isEdge(prev) && e.found(getVertex(prev)))
+             || (!isEdge(next) && e.found(getVertex(next)))
+            )
+            {
+                labelList newLoop(loop.size() - 1);
+                scalarField newWeights(loop.size() - 1);
+                label n = 0;
+                forAll(loop, j)
+                {
+                    if (j != i)
+                    {
+                        newLoop[n] = loop[j];
+                        newWeights[n] = loopWeights[j];
+                        ++n;
+                    }
+                }
+                loop.transfer(newLoop);
+                loopWeights.transfer(newWeights);
+                changed = true;
+                break;
+            }
+        }
+    }
+}
+
+
 bool Foam::newCellCuts::validLoop
 (
     const label celli,
@@ -2388,6 +2441,12 @@ void Foam::newCellCuts::setFromCellCutter
                 cellLoopWeights
             );
 
+        if (goodCut)
+        {
+            dropCutsAlongEdges(cellLoop, cellLoopWeights);
+            goodCut = (cellLoop.size() > 2);
+        }
+
         // Check whether edge refinement is on a per face basis compatible with
         // current pattern.
         if (goodCut)
@@ -2509,6 +2568,12 @@ void Foam::newCellCuts::setFromCellCutter
                 cellLoop,
                 cellLoopWeights
             );
+
+        if (goodCut)
+        {
+            dropCutsAlongEdges(cellLoop, cellLoopWeights);
+            goodCut = (cellLoop.size() > 2);
+        }
 
         // Check whether edge refinement is on a per face basis compatible with
         // current pattern.
@@ -3109,6 +3174,23 @@ void Foam::newCellCuts::clearOut()
 
 
 // * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
+
+Foam::autoPtr<Foam::cellCuts> Foam::newCellCuts::cuts() const
+{
+    return autoPtr<cellCuts>::New
+    (
+        mesh(),
+        pointIsCut_,
+        edgeIsCut_,
+        edgeWeight_,
+        faceSplitCut_,
+        cellLoops_,
+        nLoops_,
+        cellAnchorPoints_,
+        false
+    );
+}
+
 
 Foam::pointField Foam::newCellCuts::loopPoints(const label celli) const
 {
