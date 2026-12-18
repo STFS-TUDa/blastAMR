@@ -1,20 +1,11 @@
-/*--------------------------------*- C++ -*----------------------------------*\
-| =========                 |                                                 |
-| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
-|  \\    /   O peration     | Version:  2506                                  |
-|   \\  /    A nd           | Website:  www.openfoam.com                      |
-|    \\/     M anipulation  |                                                 |
-\*---------------------------------------------------------------------------*/
 FoamFile
 {
     version     2.0;
     format      ascii;
-    arch        "LSB;label=32;scalar=64";
     class       polyBoundaryMesh;
     location    "constant/polyMesh";
     object      boundary;
 }
-// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 6
 (
@@ -22,44 +13,42 @@ FoamFile
     {
         type            empty;
         inGroups        1(empty);
-        nFaces          946;
-        startFace       1379;
+        nFaces          961;
+        startFace       2665;
     }
     front
     {
         type            empty;
         inGroups        1(empty);
-        nFaces          946;
-        startFace       2325;
+        nFaces          961;
+        startFace       3626;
     }
     left
     {
         type            patch;
         physicalType    patch;
-        nFaces          20;
-        startFace       3271;
+        nFaces          31;
+        startFace       4587;
     }
     top
     {
         type            patch;
         physicalType    patch;
-        nFaces          20;
-        startFace       3291;
+        nFaces          31;
+        startFace       4618;
     }
     right
     {
         type            patch;
         physicalType    patch;
-        nFaces          20;
-        startFace       3311;
+        nFaces          31;
+        startFace       4649;
     }
     bottom
     {
         type            patch;
         physicalType    patch;
-        nFaces          20;
-        startFace       3331;
+        nFaces          31;
+        startFace       4680;
     }
 )
-
-// ************************************************************************* //
