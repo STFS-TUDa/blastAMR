@@ -57,7 +57,7 @@ functions
         refine          false;
         unrefine        false;
 
-        allowedImbalance 0.10;      // Trigger rebalancing at 50% imbalance
+        allowableImbalance 0.10;    // Trigger rebalancing at 10% imbalance
         balanceInterval 100;
         minCellsPerProc 4;
 
