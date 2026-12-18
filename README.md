@@ -29,7 +29,7 @@ To get started, you can visit the one and only [wiki page](https://github.com/ST
 ## Objectives
 
 - Have a reasonable Load-balanced AMR for 2D/3D OpenFOAM meshes in the **ESI fork**.
-- Support load balancing of Lagrangian particle clouds (not yet implemented).
+- Support load balancing of Lagrangian particle clouds (see the [wiki](https://github.com/STFS-TUDa/blastAMR/wiki/Lagrangian-Support)).
 - Make it easy to include this lib in other projects through submodules/subtrees.
 
 `blastFoam` is GPL licensed; see the included (original) [COPYING](COPYING).
