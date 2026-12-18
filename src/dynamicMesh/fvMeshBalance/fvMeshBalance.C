@@ -40,6 +40,10 @@ License
 #include "dynamicMotionSolverListFvMesh.H"
 #include "points0MotionSolver.H"
 #include "pointIOField.H"
+#include "sigFpe.H"
+
+#include <cfenv>
+#include <optional>
 
 using namespace Foam::decompositionConstraints;
 
@@ -491,6 +495,21 @@ bool Foam::fvMeshBalance::canBalance() const
 
     if(!loadPolicy_->canBalance()) return false;
 
+    // hierarchical divides 0/0 on a slab its split leaves empty, which
+    // happens once the refinementHistory constraint keeps a deeply refined
+    // cell together and it outweighs the slab
+    const word method
+    (
+        decompositionDict_.getOrDefault<word>("method", word::null)
+    );
+    const bool hierarchical = (method == "hierarchical");
+    std::optional<sigFpe::ignore> noFpe;
+    if (hierarchical)
+    {
+        noFpe.emplace();
+        std::feclearexcept(FE_DIVBYZERO | FE_INVALID);
+    }
+
     // Decompose the mesh with uniform weights
     // The refinementHistory constraint is applied internally
     distribution_ = decomposer().decompose
@@ -499,6 +518,38 @@ bool Foam::fvMeshBalance::canBalance() const
         loadPolicy_->cellWeights()
         //scalarField(mesh_.nCells(), 1.0)
     );
+
+    const bool fpeRaised =
+        hierarchical
+     && returnReduceOr(std::fetestexcept(FE_DIVBYZERO | FE_INVALID) != 0);
+    noFpe.reset();
+
+    bool valid = (distribution_.size() == mesh_.nCells());
+    for (const label proci : distribution_)
+    {
+        if (proci < 0 || proci >= Pstream::nProcs())
+        {
+            valid = false;
+            break;
+        }
+    }
+    if (!returnReduceAnd(valid))
+    {
+        WarningInFunction
+            << "Decomposition method " << method
+            << " assigned cells to no valid processor; skipping this balance."
+            << (fpeRaised ? " hierarchical hit a 0/0 on an empty slab, most"
+                " likely because one refined cell outweighs it: scotch avoids"
+                " this." : "")
+            << endl;
+        return false;
+    }
+    if (fpeRaised)
+    {
+        DebugInfo
+            << "hierarchical hit a 0/0 on an empty slab while decomposing;"
+            << " the distribution is still valid" << endl;
+    }
 
     // Check if distribution will improve anything
     return loadPolicy_->willBeBeneficial(distribution_);
