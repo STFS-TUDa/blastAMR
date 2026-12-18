@@ -299,7 +299,14 @@ namespace
         {
             return Foam::TimeUnit::Milli;
         }
-        // Default to microseconds
+        else if (unitStr != "micro" && unitStr != "microseconds" && unitStr != "us")
+        {
+            FatalErrorInFunction
+                << "Unknown timeUnit " << unitStr << Foam::nl
+                << "Valid units: nano (nanoseconds, ns), micro (microseconds, us),"
+                << " milli (milliseconds, ms)" << Foam::nl
+                << Foam::exit(Foam::FatalError);
+        }
         return Foam::TimeUnit::Micro;
     }
 }

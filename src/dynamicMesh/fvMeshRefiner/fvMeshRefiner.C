@@ -570,7 +570,7 @@ void Foam::fvMeshRefiner::readDict(const dictionary& dict)
     else
     {
         refineInterval_ = dict_.lookupOrDefault<label>("refineInterval", 1);
-        if (refineInterval_ < 0)
+        if (refineInterval_ < 1)
         {
             FatalErrorInFunction
                 << "Illegal refineInterval " << refineInterval_ << nl
@@ -580,7 +580,7 @@ void Foam::fvMeshRefiner::readDict(const dictionary& dict)
 
         unrefineInterval_ =
             dict_.lookupOrDefault<label>("unrefineInterval", refineInterval_);
-        if (unrefineInterval_ < 0)
+        if (unrefineInterval_ < 1)
         {
             FatalErrorInFunction
                 << "Illegal unrefineInterval " << unrefineInterval_ << nl
@@ -590,7 +590,7 @@ void Foam::fvMeshRefiner::readDict(const dictionary& dict)
 
         balanceInterval_ =
             dict_.lookupOrDefault<label>("balanceInterval", refineInterval_);
-        if (balanceInterval_ < 0)
+        if (balanceInterval_ < 1)
         {
             FatalErrorInFunction
                 << "Illegal balanceInterval " << balanceInterval_ << nl
