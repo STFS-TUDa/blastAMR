@@ -61,4 +61,6 @@ jobs:
         run: |
           source /usr/lib/openfoam/openfoam2506/etc/bashrc
           cd $FOAM_FOAMUT || exit 1
-          ./foamut --parallel --mpirun-options oversubscribe,use-hwthread-cpus
+          # Every rank must run the test cases in the same order, whatever the
+          # per-rank Catch2 rng seed
+          ./foamut --parallel --mpirun-options oversubscribe,use-hwthread-cpus --order decl
