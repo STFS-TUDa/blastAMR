@@ -1,31 +1,18 @@
-/*--------------------------------*- C++ -*----------------------------------*\
-| =========                 |                                                 |
-| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
-|  \\    /   O peration     | Version:  2506                                  |
-|   \\  /    A nd           | Website:  www.openfoam.com                      |
-|    \\/     M anipulation  |                                                 |
-\*---------------------------------------------------------------------------*/
 FoamFile
 {
     version     2.0;
     format      ascii;
-    arch        "LSB;label=32;scalar=64";
     class       regIOobject;
     location    "constant/polyMesh";
     object      cellZones;
-    meta
-    {
-        names           1 ( internal );
-    }
 }
-// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 1
-(internal
+(
+internal
 {
     type            cellZone;
-    cellLabels      List<label> 
-946
+    cellLabels      List<label> 961
 (
 0
 1
@@ -973,9 +960,22 @@ FoamFile
 943
 944
 945
+946
+947
+948
+949
+950
+951
+952
+953
+954
+955
+956
+957
+958
+959
+960
 )
 ;
 }
 )
-
-// ************************************************************************* //
