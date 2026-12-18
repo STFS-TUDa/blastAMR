@@ -41,8 +41,9 @@ namespace Foam
 {
 namespace cloudSupport
 {
-    // Track last timestep when autoMapClouds was called to prevent double-mapping
-    static label lastAutoMapTimeIndex_ = -1;
+    // Set when positions are stored, cleared once they are used: a topology
+    // change without freshly stored positions must not remap the clouds
+    static bool positionsStored_ = false;
 
     // Cache handlers for each cloud to avoid repeated lookups
     static HashTable<autoPtr<cloudHandler>> handlerCache_;
@@ -130,6 +131,8 @@ void Foam::cloudSupport::storeGlobalPositions(const fvMesh& mesh)
         return;
     }
 
+    positionsStored_ = true;
+
     Info<< "cloudSupport: Storing global positions for "
         << allClouds.size() << " cloud(s)" << endl;
 
@@ -166,19 +169,16 @@ void Foam::cloudSupport::autoMapClouds
     // polymorphically. However, it requires storeGlobalPositions() to have
     // been called first
 
-    // Check if we've already done autoMap this timestep (prevents double-mapping
-    // when both refinement and load balancing occur in the same timestep)
-    const label currentTimeIndex = mesh.time().timeIndex();
-    if (lastAutoMapTimeIndex_ == currentTimeIndex)
+    if (!positionsStored_)
     {
         if (cloudSupportDebug)
         {
-            Info<< "cloudSupport: Skipping duplicate autoMapClouds call "
-                << "at timeIndex " << currentTimeIndex << endl;
+            Info<< "cloudSupport: Skipping autoMapClouds: no positions "
+                << "stored since the last remap" << endl;
         }
         return;
     }
-    lastAutoMapTimeIndex_ = currentTimeIndex;
+    positionsStored_ = false;
 
     UPtrList<const cloud> allClouds = mesh.csorted<cloud>();
 
@@ -223,6 +223,8 @@ void Foam::cloudSupport::distributeClouds
     {
         return;
     }
+
+    positionsStored_ = false;
 
     Info<< "cloudSupport: Distributing " << allClouds.size()
         << " cloud(s) across processors" << endl;

@@ -45,6 +45,7 @@ License
 #include "wedgePolyPatch.H"
 #include "hexRef3D.H"
 #include "hexRefRefinementHistoryConstraint.H"
+#include "cloudSupport.H"
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
@@ -1822,6 +1823,8 @@ bool Foam::fvMeshHexRefiner::refine
 
             if (nSplitElems > 0)
             {
+                // Refinement above remapped the clouds already
+                cloudSupport::storeGlobalPositions(mesh_);
                 isUnrefining_ = true;
 
                 // Refine/update mesh
