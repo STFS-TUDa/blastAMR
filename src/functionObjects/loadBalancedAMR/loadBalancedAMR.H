@@ -54,11 +54,12 @@ Usage
             // Refiner type: hexRefiner, polyRefiner, directionalRefiner
             refiner         hexRefiner;
 
-            // Error estimator: delta, gradient, densityGradient, coded, etc.
+            // Error estimator: delta, scaledDelta, Lohner, gradientRange,
+            // fieldValue, cellSize, multicomponent, coded
             errorEstimator  delta;
 
-            // Field for error estimation (for delta/gradient estimators)
-            field           alpha.water;
+            // Field for the delta estimator
+            deltaField      alpha.water;
 
             // Refinement on/off
             refine          true;
@@ -102,7 +103,7 @@ Usage
     \endverbatim
 
 Note
-    - Requires a dynamicFvMesh type (not staticFvMesh)
+    - Requires a dynamicFvMesh type (staticFvMesh works)
     - Settings are identical to adaptiveFvMesh dynamicMeshDict format
     - Load balancing only active in parallel runs
 
