@@ -24,6 +24,7 @@ $(hexRef)/hexRef2DAxi/hexRef2DAxi.C
 
 
 fvMeshRefiner/fvMeshPolyRefiner/fvMeshPolyRefiner.C
+fvMeshRefiner/fvMeshPolyRefiner/fvMeshPolyRefinerGuard.C
 
 fvMeshRefiner/fvMeshPolyRefiner/polyhedralRefinement/polyhedralRefinement.C
 fvMeshRefiner/fvMeshPolyRefiner/prismatic2DRefinement/prismatic2DRefinement.C
