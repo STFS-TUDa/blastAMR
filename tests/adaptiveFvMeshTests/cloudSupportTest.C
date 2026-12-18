@@ -24,7 +24,7 @@ extern argList* argsPtr;
 TEST_CASE
 (
     "Test cloudSupport with empty clouds",
-    "[cloudSupport][empty][hex2D][hex3D][poly2D][poly3D][serial][parallel]"
+    "[cloudSupport][empty][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]"
 )
 {
     Time& runTime = *timePtr;
@@ -77,7 +77,7 @@ TEST_CASE
 TEST_CASE
 (
     "Test cloudSupport multiple clouds",
-    "[cloudSupport][multiple][hex2D][hex3D][poly2D][poly3D][serial][parallel]"
+    "[cloudSupport][multiple][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]"
 )
 {
     Time& runTime = *timePtr;
@@ -139,7 +139,7 @@ TEST_CASE
 TEST_CASE
 (
     "Test cloud type hierarchy detection",
-    "[cloudSupport][typeHierarchy][hex2D][hex3D][poly2D][poly3D][serial]"
+    "[cloudSupport][typeHierarchy][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial]"
 )
 {
     REQUIRE(kinematicCloud::typeName == "kinematicCloud");

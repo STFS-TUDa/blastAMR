@@ -54,7 +54,7 @@ scalar imbalance(const scalarList &load) {
 } // namespace
 
 TEST_CASE("cpuLoad cell weights follow the measured cost per cell",
-          "[hex2D][hex3D][poly2D][poly3D][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]") {
   FatalError.throwExceptions();
   shareRcSeed();
   autoPtr<fvMesh> meshPtr(readMesh());
@@ -126,7 +126,7 @@ TEST_CASE("cpuLoad cell weights follow the measured cost per cell",
 }
 
 TEST_CASE("cellCount balances only beyond the allowed imbalance",
-          "[hex2D][hex3D][poly2D][poly3D][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]") {
   FatalError.throwExceptions();
   shareRcSeed();
   autoPtr<fvMesh> meshPtr(readMesh());

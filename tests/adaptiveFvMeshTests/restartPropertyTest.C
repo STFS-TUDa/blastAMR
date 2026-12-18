@@ -161,11 +161,11 @@ void runRestart(const RestartScenario &sc) {
 } // namespace
 
 TEST_CASE("Refinement survives a restart",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]") {
   FatalError.throwExceptions();
   FatalIOError.throwExceptions();
   shareRcSeed();
-  const bool polyCase = timePtr->caseName().find("poly") != string::npos;
+  const bool polyCase = timePtr->caseName().find("hex") == string::npos;
 
   rc::prop("restart is transparent", [polyCase]() {
     RestartScenario sc;

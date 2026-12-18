@@ -39,10 +39,10 @@ defineTypeNameAndDebug(distributeCounter, 0);
 } // namespace
 
 TEST_CASE("Mesh objects see both halves of a redistribution",
-          "[hex2D][hex3D][poly2D][poly3D][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]") {
   FatalError.throwExceptions();
   shareRcSeed();
-  const bool polyCase = timePtr->caseName().find("poly") != string::npos;
+  const bool polyCase = timePtr->caseName().find("hex") == string::npos;
 
   rc::prop("preDistribute and distribute pair up", [polyCase]() {
     const std::string refiner = polyCase ? "polyRefiner" : "hexRefiner";

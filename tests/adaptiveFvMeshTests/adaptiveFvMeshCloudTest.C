@@ -45,7 +45,7 @@ void addParticlesInBox
 TEST_CASE
 (
     "Check cloud handling during mesh refinement/lb",
-    "[cloud][hex2D][hex3D][poly2D][poly3D][serial][parallel]"
+    "[cloud][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]"
 )
 {
     FatalError.throwExceptions();
@@ -60,7 +60,7 @@ TEST_CASE
     word refiner = GENERATE("polyRefiner", "hexRefiner");
     // Skip hexRefiner for polyhedral meshes (hexRefiner only works on hex meshes)
     if (refiner == "hexRefiner" &&
-        runTime.caseName().find("poly") != string::npos) {
+        runTime.caseName().find("hex") == string::npos) {
         SUCCEED("Skipping hexRefiner for polyhedral mesh");
         return;
     }
@@ -209,7 +209,7 @@ TEST_CASE
 TEST_CASE
 (
     "Check load balancing with oldTime field mismatch",
-    "[cloud][cloudLB][oldTime][hex2D][hex3D][poly2D][poly3D][parallel]"
+    "[cloud][cloudLB][oldTime][hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][parallel]"
 )
 {
     FatalError.throwExceptions();
@@ -219,7 +219,7 @@ TEST_CASE
     const boundBox refBox(point(0.02, 0.025, -1), point(0.04, 0.035, 1));
 
     // Use polyRefiner for poly cases, hexRefiner for hex cases
-    word refiner = runTime.caseName().find("poly") != string::npos
+    word refiner = runTime.caseName().find("hex") == string::npos
         ? "polyRefiner" : "hexRefiner";
     word balance = "yes";
     label nBufferLayers = 1;

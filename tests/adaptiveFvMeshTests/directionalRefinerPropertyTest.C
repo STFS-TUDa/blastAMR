@@ -150,14 +150,15 @@ void runDirectional(const DirScenario &sc) {
 } // namespace
 
 TEST_CASE("directionalRefiner refines along its axis only",
-          "[hex2D][hex3D][poly2D][poly3D][serial][parallel]") {
+          "[hex2D][hex3D][poly2D][poly3D][tet2D][tet3D][serial][parallel]") {
   FatalError.throwExceptions();
   FatalIOError.throwExceptions();
   shareRcSeed();
   const word caseName = timePtr->caseName();
   const bool twoD = caseName.find("2D") != string::npos;
   const std::vector<std::string> walls =
-      caseName.find("poly2D") != string::npos
+      (caseName.find("poly2D") != string::npos ||
+       caseName.find("tet2D") != string::npos)
           ? std::vector<std::string>{"left", "top", "right", "bottom"}
           : std::vector<std::string>{"movingWall", "fixedWalls"};
 
