@@ -74,6 +74,18 @@ class fvMeshPolyRefiner
             const scalarField& vFld
         ) const;
 
+        //- Cells among cellsToRefine whose split would leave a face pyramid
+        //  of a child, or of a neighbour that stays, non-positive
+        labelList unsafeSplits(const labelList& cellsToRefine) const;
+
+        //- Whether every child polyhedralRefinement would make of celli
+        //  keeps positive face pyramids
+        bool childrenValid(const label celli, DynamicList<point>& poly) const;
+
+        //- Split points among splitPoints whose merged cell would have a
+        //  non-positive face pyramid
+        labelList unsafeMerges(const labelList& splitPoints) const;
+
 
 public:
 

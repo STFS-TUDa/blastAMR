@@ -486,6 +486,40 @@ bool Foam::fvMeshPolyRefiner::refine
                 )
             );
 
+            // Splitting cells next to sliver-like cells can invert their
+            // face pyramids: leave such cells unrefined, and with them the
+            // cells whose refinement needed them for 2:1 consistency
+            if (isA<polyhedralRefinement>(refiner_()))
+            {
+                label nUnsafe = 0;
+                while (true)
+                {
+                    const labelList unsafe(unsafeSplits(cellsToRefine));
+                    const label nNew =
+                        returnReduce(unsafe.size(), sumOp<label>());
+                    if (nNew == 0)
+                    {
+                        break;
+                    }
+                    nUnsafe += nNew;
+
+                    boolList keep(mesh_.nCells(), false);
+                    UIndirectList<bool>(keep, cellsToRefine) = true;
+                    UIndirectList<bool>(keep, unsafe) = false;
+                    cellsToRefine =
+                        refiner_->consistentRefinement
+                        (
+                            findIndices(keep, true),
+                            false
+                        );
+                }
+                if (nUnsafe > 0)
+                {
+                    Info<< "Left " << nUnsafe << " cells unrefined: splitting"
+                        << " them would invert a face pyramid" << endl;
+                }
+            }
+
             label nCellsToRefine = returnReduce
             (
                 cellsToRefine.size(), sumOp<label>()
@@ -643,6 +677,26 @@ bool Foam::fvMeshPolyRefiner::refine
             );
 
             reduce(hasChanged, orOp<bool>());
+            // Merging children next to cells that stay refined can invert a
+            // face pyramid of the merged cell
+            if (nSplitPoints > 0 && isA<polyhedralRefinement>(refiner_()))
+            {
+                const labelList unsafe(unsafeMerges(pointsToUnrefine));
+                const label nUnsafe =
+                    returnReduce(unsafe.size(), sumOp<label>());
+                if (nUnsafe > 0)
+                {
+                    boolList keep(mesh_.nPoints(), false);
+                    UIndirectList<bool>(keep, pointsToUnrefine) = true;
+                    UIndirectList<bool>(keep, unsafe) = false;
+                    pointsToUnrefine = findIndices(keep, true);
+                    nSplitPoints -= nUnsafe;
+                    Info<< "Left " << nUnsafe << " split points refined:"
+                        << " merging their cells would invert a face pyramid"
+                        << endl;
+                }
+            }
+
             if (nSplitPoints > 0)
             {
                 isUnrefining_ = true;
