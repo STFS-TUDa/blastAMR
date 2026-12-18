@@ -26,6 +26,7 @@ License
 #include "IOobject.H"
 #include "dimensionedScalarFwd.H"
 #include "fvMeshPolyRefiner.H"
+#include "cloudSupport.H"
 #include "polyTopoChange.H"
 #include "prismatic2DRefinement.H"
 #include "polyhedralRefinement.H"
@@ -699,6 +700,8 @@ bool Foam::fvMeshPolyRefiner::refine
 
             if (nSplitPoints > 0)
             {
+                // Refinement above remapped the clouds already
+                cloudSupport::storeGlobalPositions(mesh_);
                 isUnrefining_ = true;
                 hasChanged = refiner_->unrefine
                 (
