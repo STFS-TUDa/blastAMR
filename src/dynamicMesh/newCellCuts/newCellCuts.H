@@ -384,6 +384,13 @@ class newCellCuts
                 const labelList& loop
             ) const;
 
+            //- Remove edge cuts next to one of their edge's end points
+            void dropCutsAlongEdges
+            (
+                labelList& loop,
+                scalarField& loopWeights
+            ) const;
+
             //- Check if loop is compatible with existing cut pattern in
             //  pointIsCut, edgeIsCut, faceSplitCut.
             //  Calculates and returns for current cell the cut faces and the
@@ -591,6 +598,9 @@ public:
             {
                 return cellAnchorPoints_;
             }
+
+            //- The cut pattern as the cellCuts meshCutter applies
+            autoPtr<cellCuts> cuts() const;
 
 
         // Other

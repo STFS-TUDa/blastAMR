@@ -96,7 +96,11 @@ Foam::Map<Foam::label> Foam::newRefinementIterator::setRefinement
         }
 
         // Determine cut pattern.
-        cellCuts cuts(mesh_, cellWalker_, currentRefCells);
+        const autoPtr<cellCuts> cutsPtr
+        (
+            newCellCuts(mesh_, cellWalker_, currentRefCells).cuts()
+        );
+        const cellCuts& cuts = cutsPtr();
 
         label nCuts = cuts.nLoops();
         reduce(nCuts, sumOp<label>());
@@ -298,7 +302,17 @@ Foam::Map<Foam::label> Foam::newRefinementIterator::setRefinement
         }
 
         // Determine cut pattern.
-        newCellCuts cuts(mesh_, cellWalker_, currentRefCells, currentRefPlanes);
+        const autoPtr<cellCuts> cutsPtr
+        (
+            newCellCuts
+            (
+                mesh_,
+                cellWalker_,
+                currentRefCells,
+                currentRefPlanes
+            ).cuts()
+        );
+        const cellCuts& cuts = cutsPtr();
 
         label nCuts = cuts.nLoops();
         reduce(nCuts, sumOp<label>());
